@@ -10,7 +10,7 @@
 #ifndef LIBECL_CONTAINERS_QUEUE_SPSC_H
 #define LIBECL_CONTAINERS_QUEUE_SPSC_H
 
-#include "libecl/config_options.hpp"
+#include "libecl/bob_config_options.hpp"
 #include "libecl/containers/aligned_storage.hpp"
 
 #include <array>

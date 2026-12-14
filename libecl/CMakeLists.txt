@@ -68,4 +68,14 @@ if(PROJECT_IS_TOP_LEVEL)
 		DESTINATION
 			"share/cmake/libecl"
 	)
+
+	#
+	# Install the generated config header as it is exposed by the public headers.
+	#
+	install(
+		FILES
+			"${CMAKE_BINARY_DIR}/include/libecl/bob_config_options.hpp"
+		DESTINATION
+			"include/libecl"
+	)
 endif()
