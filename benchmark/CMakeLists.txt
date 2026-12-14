@@ -7,10 +7,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
-option(BENCHMARK "Enable benchmarks" Off)
+find_package(benchmark REQUIRED)
 
-if (BENCHMARK)
-    find_package(benchmark REQUIRED)
-
-    add_subdirectory(queue_spsc)
-endif()
+add_subdirectory(queue_spsc)
