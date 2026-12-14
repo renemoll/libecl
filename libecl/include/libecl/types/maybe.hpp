@@ -10,7 +10,7 @@
 #ifndef LIBECL_TYPES_MAYBE_HPP
 #define LIBECL_TYPES_MAYBE_HPP
 
-#include "libecl/config_options.hpp"
+#include "libecl/bob_config_options.hpp"
 
 #include <cassert>
 #include <functional>
