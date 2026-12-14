@@ -1,7 +1,11 @@
 #
-# SPDX-FileCopyrightText: 2025 René Moll
+# SPDX-FileCopyrightText: 2025-2026 René Moll
 # SPDX-License-Identifier: CC0-1.0
 #
+
+.PHONY: clean
+clean: ## Remove the build directory
+	rm -rf build
 
 .PHONY: clang-coverage
 clang-coverage: ## Generate a code coverage report using Clang
