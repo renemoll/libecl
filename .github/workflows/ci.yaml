@@ -30,10 +30,6 @@ jobs:
             cxx: 26 # C++26 is not supported by GCC 13
 
     runs-on: ubuntu-26.04
-  
-    env:
-      CC: gcc-${{ matrix.gcc }}
-      CXX: g++-${{ matrix.gcc }}
 
     steps:
       - name: checkout
@@ -44,22 +40,23 @@ jobs:
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-tidy cmake ninja-build g++-${{ matrix.gcc }} cppcheck flawfinder iwyu
+          sudo apt-get install clang-tidy cmake ninja-build g++-${{ matrix.gcc }} cppcheck flawfinder iwyu libbenchmark-dev
           wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
           cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
           sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
 
       - name: Debug build & test
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=${{ matrix.cxx }} -B build/ninja-debug -S .
-          cmake --build build/ninja-debug/
-          ctest --test-dir build/ninja-debug/
+          cmake --preset ninja-gcc \
+            -DCMAKE_CXX_COMPILER=g++-${{ matrix.gcc }} \
+            -DCMAKE_CXX_STANDARD=${{ matrix.cxx }}
+          cmake --build --preset ninja-gcc-debug
+          ctest --preset ninja-gcc-debug
 
       - name: Release build & test
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx }} -B build/ninja-release -S .
-          cmake --build build/ninja-release
-          ctest --test-dir build/ninja-release/
+          cmake --build --preset ninja-gcc-release
+          ctest --preset ninja-gcc-release
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -79,10 +76,6 @@ jobs:
 
     runs-on: ubuntu-26.04
 
-    env:
-      CC: clang-${{ matrix.clang }}
-      CXX: clang++-${{ matrix.clang }}
-
     steps:
       - name: checkout
         uses: actions/checkout@v6
@@ -92,22 +85,23 @@ jobs:
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-tidy cmake ninja-build clang-${{ matrix.clang }} cppcheck flawfinder iwyu wget
+          sudo apt-get install clang-tidy cmake ninja-build clang-${{ matrix.clang }} cppcheck flawfinder iwyu wget libbenchmark-dev
           wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
           cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
           sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
 
       - name: Debug build & test
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=${{ matrix.cxx }} -B build/ninja-debug -S .
-          cmake --build build/ninja-debug/
-          ctest --test-dir build/ninja-debug/
+          cmake --preset ninja-clang \
+            -DCMAKE_CXX_COMPILER=clang++-${{ matrix.clang }} \
+            -DCMAKE_CXX_STANDARD=${{ matrix.cxx }}
+          cmake --build --preset ninja-clang-debug
+          ctest --preset ninja-clang-debug
 
       - name: Release build & test
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx }} -B build/ninja-release -S .
-          cmake --build build/ninja-release
-          ctest --test-dir build/ninja-release/
+          cmake --build --preset ninja-clang-release
+          ctest --preset ninja-clang-release
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -143,7 +137,6 @@ jobs:
 
       - name: ARM Cortex-M7 build
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=${{ matrix.cxx }} -DCMAKE_TOOLCHAIN_FILE=cmake/bob-cmake/toolchains/toolchain_cortex-m7_fpu_dp.cmake -B build/ninja-m7-debug -S .
-          cmake --build build/ninja-m7-debug
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx }} -DCMAKE_TOOLCHAIN_FILE=cmake/bob-cmake/toolchains/toolchain_cortex-m7_fpu_dp.cmake -B build/ninja-m7-release -S .
-          cmake --build build/ninja-m7-release
+          cmake --preset ninja-gcc-cortex-m7 -DCMAKE_CXX_STANDARD=${{ matrix.cxx }}
+          cmake --build --preset ninja-gcc-cortex-m7-debug
+          cmake --build --preset ninja-gcc-cortex-m7-release
