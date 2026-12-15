@@ -7,6 +7,12 @@
 clean: ## Remove the build directory
 	rm -rf build
 
+.PHONY: format-check
+format-check: ## Check code formatting with clang-format
+	@find libecl test benchmark -type f \( -name '*.hpp' -o -name '*.cpp' \) -print0 \
+		| xargs -0 clang-format --dry-run --Werror
+	@echo "Formatting OK"
+
 .PHONY: clang-coverage
 clang-coverage: ## Generate a code coverage report using Clang
 	cmake --workflow --preset coverage-clang-debug

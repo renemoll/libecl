@@ -20,15 +20,28 @@ pre-commit install --hook-type commit-msg
 
 ## Compiling & testing
 
-This project provides CMake workflows to easy building from source code.
+This project provides CMake presets and workflows to ease building from source code.
+A Makefile wraps the common workflows.
 
-List available workflows:
+List available make targets:
+
+```bash
+make help
+```
+
+Target | Description
+--- | ---
+`gcc-unittest` | Run unit tests (GCC, debug)
+`clang-unittest` | Run unit tests (Clang, debug)
+`gcc-coverage` | Generate a code coverage report (GCC)
+`clang-coverage` | Generate a code coverage report (Clang)
+`gcc-m7` | Cross-compile for Arm Cortex-M7 (GCC)
+`benchmark` | Run benchmarks (GCC, release)
+`format-check` | Check code formatting with clang-format
+`clean` | Remove the build directory
+
+List the underlying CMake workflows directly:
 
 ```bash
 cmake --workflow --list-presets
 ```
-
-Workflow | Command
---- | ---
-Unit tests | ```cmake --workflow --preset unittest-debug```
-Test coverage | ```cmake --workflow --preset coverage```
