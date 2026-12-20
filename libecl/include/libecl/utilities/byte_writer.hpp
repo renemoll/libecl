@@ -90,6 +90,7 @@ public:
 	}
 
 private:
+	// NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
 	const std::span<std::byte> m_buffer;
 	std::span<std::byte> m_data;
 	std::endian m_endianness;
@@ -115,11 +116,11 @@ private:
 	template <typename T>
 	constexpr void write_value(const T& value) noexcept
 	{
-		const auto* const as_bytes = reinterpret_cast<const std::byte*>(&value);
+		const auto as_bytes = std::as_bytes(std::span<const T>(&value, 1));
 		if (m_endianness == std::endian::native) {
-			std::copy(as_bytes, std::next(as_bytes, sizeof(T)), m_data.begin());
+			std::copy(as_bytes.begin(), as_bytes.end(), m_data.begin());
 		} else {
-			std::reverse_copy(as_bytes, std::next(as_bytes, sizeof(T)), m_data.begin());
+			std::reverse_copy(as_bytes.begin(), as_bytes.end(), m_data.begin());
 		}
 	}
 };

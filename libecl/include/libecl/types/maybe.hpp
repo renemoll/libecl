@@ -45,7 +45,7 @@ template <class T>
 class Maybe;
 
 template <class T>
-concept is_derived_from_maybe = requires(const T& t) { []<class U>(const Maybe<U>&) {}(t); };
+concept is_derived_from_maybe = requires(const T& arg) { []<class U>(const Maybe<U>&) {}(arg); };
 
 template <class T, class W>
 constexpr bool converts_from_any_cvref = std::disjunction_v<std::is_constructible<T, W&>,
@@ -139,7 +139,7 @@ public:
 	 * \brief In place construction.
 	 */
 	template <typename... Args>
-	constexpr explicit Maybe(std::in_place_t, Args&&... args)
+	constexpr explicit Maybe(std::in_place_t /*unused*/, Args&&... args)
 		requires(std::is_constructible_v<value_type, Args && ...>)
 		: m_storage(std::in_place_type<T>, std::forward<Args>(args)...)
 	{
@@ -149,9 +149,9 @@ public:
 	 * \brief In place construction with initialisation list.
 	 */
 	template <typename U, typename... Args>
-	constexpr explicit Maybe(std::in_place_t, std::initializer_list<U> il, Args&&... args)
+	constexpr explicit Maybe(std::in_place_t /*unused*/, std::initializer_list<U> init, Args&&... args)
 		requires(std::is_constructible_v<T, std::initializer_list<U>&, Args && ...>)
-		: m_storage(std::in_place_type<T>, il, std::forward<Args>(args)...)
+		: m_storage(std::in_place_type<T>, init, std::forward<Args>(args)...)
 	{
 	}
 
@@ -191,7 +191,7 @@ public:
 	 * \note  If rhs contains a value, it will be moved from and reset to empty.
 	 */
 	template <typename U>
-	constexpr explicit Maybe(Maybe<U>&& rhs)
+	constexpr explicit Maybe(Maybe<U>&& rhs)  // NOLINT(cppcoreguidelines-rvalue-reference-param-not-moved)
 		requires(std::is_constructible_v<T, U> && !converts_from_any_cvref<T, Maybe<U>>)
 		: m_storage(std::nullopt)
 	{
@@ -221,7 +221,7 @@ public:
 	/*!
 	 * \brief Assign to empty state.
 	 */
-	constexpr Maybe<T>& operator=(std::nullopt_t) noexcept
+	constexpr Maybe<T>& operator=(std::nullopt_t /*unused*/) noexcept
 	{
 		reset();
 		return *this;
@@ -310,10 +310,10 @@ public:
 	 * \brief In-place value construction with initialisation list.
 	 */
 	template <class U, class... Args>
-	constexpr T& emplace(std::initializer_list<U> il, Args&&... args)
+	constexpr T& emplace(std::initializer_list<U> init, Args&&... args)
 		requires(std::is_constructible_v<T, std::initializer_list<U>&, Args...>)
 	{
-		m_storage.template emplace<T>(il, std::forward<Args>(args)...);
+		m_storage.template emplace<T>(init, std::forward<Args>(args)...);
 		return std::get<T>(m_storage);
 	}
 
@@ -617,9 +617,9 @@ template <class T, class... Args>
 }
 
 template <class T, class U, class... Args>
-[[nodiscard]] constexpr Maybe<T> make_maybe(std::initializer_list<U> il, Args&&... args)
+[[nodiscard]] constexpr Maybe<T> make_maybe(std::initializer_list<U> init, Args&&... args)
 {
-	return Maybe<T>(std::in_place, il, std::forward<Args>(args)...);
+	return Maybe<T>(std::in_place, init, std::forward<Args>(args)...);
 }
 }  // namespace libecl
 

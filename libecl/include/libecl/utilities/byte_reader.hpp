@@ -92,6 +92,7 @@ public:
 	}
 
 private:
+	// NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
 	const std::span<const std::byte> m_buffer;
 	std::span<const std::byte> m_data;
 	std::endian m_endianness;
@@ -121,9 +122,11 @@ private:
 		if constexpr (sizeof(T) == 1) {
 			if constexpr (std::is_same_v<T, bool>) {
 				uint8_t dummy = 0;
+				// flawfinder: ignore
 				std::memcpy(&dummy, m_data.data(), sizeof(T));
 				value = (dummy != 0);
 			} else {
+				// flawfinder: ignore
 				std::memcpy(&value, m_data.data(), sizeof(T));
 			}
 			return;
@@ -131,9 +134,11 @@ private:
 
 		if (m_endianness == std::endian::native) {
 			// Note: using memcpy here to copy directly from the buffer and start the object's lifetime.
+			// flawfinder: ignore
 			std::memcpy(&value, m_data.data(), sizeof(T));
 		} else {
 			auto value_representation = std::array<std::byte, sizeof(T)>{};
+			// flawfinder: ignore
 			std::memcpy(value_representation.data(), m_data.data(), sizeof(T));
 			std::ranges::reverse(value_representation);
 			value = std::bit_cast<T>(value_representation);

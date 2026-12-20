@@ -63,7 +63,7 @@ public:
 	}
 
 	//! \returns The maximum number of elements the queue can store.
-	[[nodiscard]] constexpr size_type capacity() const noexcept
+	[[nodiscard]] static constexpr size_type capacity() noexcept
 	{
 		return N;
 	}
