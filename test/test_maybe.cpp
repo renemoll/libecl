@@ -18,6 +18,41 @@
 using namespace libecl;
 
 namespace {
+class TestText
+{
+public:
+	TestText() noexcept
+		: m_text{""}
+	{
+	}
+	TestText(const char* text) noexcept
+		: m_text{text}
+	{
+	}
+	TestText(const TestText& rhs) noexcept
+		: m_text{rhs.m_text}
+	{
+	}
+	TestText& operator=(const TestText& rhs) noexcept
+	{
+		m_text = rhs.m_text;
+		return *this;
+	}
+	TestText(TestText&& rhs) noexcept
+		: m_text{rhs.m_text}
+	{
+	}
+	TestText& operator=(TestText&& rhs) noexcept
+	{
+		m_text = rhs.m_text;
+		return *this;
+	}
+	~TestText() {}
+
+private:
+	const char* m_text;
+};
+
 enum Method
 {
 	DefaultConstructed,
@@ -40,14 +75,14 @@ public:
 	{
 	}
 
-	DefaultConstructible(DefaultConstructible const& rhs)
+	DefaultConstructible(DefaultConstructible const& rhs) noexcept
 		: m_value(rhs.m_value)
 		, m_method(Method::CopyConstructed)
 		, m_string(rhs.m_string)
 	{
 	}
 
-	DefaultConstructible& operator=(DefaultConstructible const& rhs)
+	DefaultConstructible& operator=(DefaultConstructible const& rhs) noexcept
 	{
 		m_value = rhs.m_value;
 		m_method = Method::CopyAssigned;
@@ -74,7 +109,7 @@ public:
 
 	int m_value;
 	Method m_method;
-	std::string m_string;
+	TestText m_string;
 };
 
 static_assert(!std::is_trivially_constructible_v<DefaultConstructible>);
@@ -96,14 +131,14 @@ public:
 	{
 	}
 
-	ExplicitConstructible(ExplicitConstructible const& rhs)
+	ExplicitConstructible(ExplicitConstructible const& rhs) noexcept
 		: m_value(rhs.m_value)
 		, m_method(Method::CopyConstructed)
 		, m_string(rhs.m_string)
 	{
 	}
 
-	ExplicitConstructible& operator=(ExplicitConstructible const& rhs)
+	ExplicitConstructible& operator=(ExplicitConstructible const& rhs) noexcept
 	{
 		m_value = rhs.m_value;
 		m_method = Method::CopyAssigned;
@@ -130,7 +165,7 @@ public:
 
 	int m_value;
 	Method m_method;
-	std::string m_string;
+	TestText m_string;
 };
 
 static_assert(!std::is_trivially_constructible_v<ExplicitConstructible>);
@@ -159,14 +194,14 @@ public:
 	{
 	}
 
-	CopyableOnly(CopyableOnly const& rhs)
+	CopyableOnly(CopyableOnly const& rhs) noexcept
 		: m_value(rhs.m_value)
 		, m_method(Method::CopyConstructed)
 		, m_string(rhs.m_string)
 	{
 	}
 
-	CopyableOnly& operator=(CopyableOnly const& rhs)
+	CopyableOnly& operator=(CopyableOnly const& rhs) noexcept
 	{
 		m_value = rhs.m_value;
 		m_method = Method::CopyAssigned;
@@ -179,7 +214,7 @@ public:
 
 	int m_value;
 	Method m_method;
-	std::string m_string;
+	TestText m_string;
 };
 
 static_assert(!std::is_trivially_constructible_v<CopyableOnly>);
@@ -230,7 +265,7 @@ public:
 
 	int m_value;
 	Method m_method;
-	std::string m_string;
+	TestText m_string;
 };
 
 static_assert(!std::is_trivially_constructible_v<MoveableOnly>);
@@ -266,7 +301,7 @@ public:
 
 	int m_value;
 	Method m_method;
-	std::string m_string;
+	TestText m_string;
 };
 
 static_assert(!std::is_trivially_constructible_v<NonCopyableNonMovable>);
@@ -295,7 +330,7 @@ public:
 	{
 	}
 
-	CopyConstructibleOnly(CopyConstructibleOnly const& rhs)
+	CopyConstructibleOnly(CopyConstructibleOnly const& rhs) noexcept
 		: m_value(rhs.m_value)
 		, m_method(Method::CopyConstructed)
 		, m_string(rhs.m_string)
@@ -308,7 +343,7 @@ public:
 
 	int m_value;
 	Method m_method;
-	std::string m_string;
+	TestText m_string;
 };
 
 static_assert(!std::is_trivially_constructible_v<CopyConstructibleOnly>);
@@ -340,7 +375,7 @@ public:
 	MoveConstructibleOnly(MoveConstructibleOnly const& rhs) = delete;
 	MoveConstructibleOnly& operator=(MoveConstructibleOnly const& rhs) = delete;
 
-	MoveConstructibleOnly(MoveConstructibleOnly&& rhs)
+	MoveConstructibleOnly(MoveConstructibleOnly&& rhs) noexcept
 		: m_value(rhs.m_value)
 		, m_method(Method::MoveConstructed)
 		, m_string(std::move(rhs.m_string))
@@ -352,7 +387,7 @@ public:
 
 	int m_value;
 	Method m_method;
-	std::string m_string;
+	TestText m_string;
 };
 
 static_assert(!std::is_trivially_constructible_v<MoveConstructibleOnly>);
@@ -841,7 +876,7 @@ SCENARIO("Maybe: constructors")
 	{
 		Maybe<int> dut_primitive_empty{std::nullopt};
 		Maybe<int> dut_primitive{std::move(dut_primitive_empty)};
-		const Maybe<DefaultConstructible> dut_default_empty{std::nullopt};
+		Maybe<DefaultConstructible> dut_default_empty{std::nullopt};
 		const Maybe<DefaultConstructible> dut_default{std::move(dut_default_empty)};
 		Maybe<ExplicitConstructible> dut_explicit_empty{std::nullopt};
 		Maybe<ExplicitConstructible> dut_explicit{std::move(dut_explicit_empty)};

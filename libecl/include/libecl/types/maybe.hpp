@@ -63,7 +63,8 @@ constexpr bool converts_from_any_cvref = std::disjunction_v<std::is_constructibl
  *
  * A variation of std::optional with the following characteristics:
  * - Omits functions which can lead to undefined behaviour, such as operator* and operator->;
- * - Designed for use in contexts where exceptions are not allowed;
+ * - Copy/move operations are constrained on nothrow
+ *   constructibility/assignability and are noexcept;
  * - Provides safe access to the contained value through value_or and match functions.
  * - Does not allow implicit conversions from types that could lead to ambiguity or unsafe operations;
  *
@@ -104,8 +105,8 @@ public:
 	/*!
 	 * \brief Copy constructor.
 	 */
-	constexpr Maybe(const Maybe& rhs)
-		requires(std::is_copy_constructible_v<value_type>)
+	constexpr Maybe(const Maybe& rhs) noexcept
+		requires(std::is_nothrow_copy_constructible_v<value_type>)
 		: m_storage(rhs.m_storage)
 	{
 	}
@@ -117,8 +118,8 @@ public:
 	 * \brief Move constructor.
 	 * \note  If rhs contains a value, it will be moved from and reset to empty.
 	 */
-	constexpr Maybe(Maybe&& rhs) noexcept(std::is_nothrow_move_constructible_v<value_type>)
-		requires(std::is_move_constructible_v<value_type>)
+	constexpr Maybe(Maybe&& rhs) noexcept
+		requires(std::is_nothrow_move_constructible_v<value_type>)
 		: m_storage(std::nullopt)
 	{
 		if (rhs.has_value()) {
@@ -224,8 +225,8 @@ public:
 	/*!
 	 * \brief Copy assignment.
 	 */
-	constexpr Maybe<T>& operator=(const Maybe& rhs)
-		requires(std::is_copy_constructible_v<value_type> && std::is_copy_assignable_v<value_type>)
+	constexpr Maybe<T>& operator=(const Maybe& rhs) noexcept
+		requires(std::is_nothrow_copy_constructible_v<value_type> && std::is_nothrow_copy_assignable_v<value_type>)
 	{
 		if (this == &rhs) {
 			return *this;
@@ -249,9 +250,8 @@ public:
 	/*!
 	 * \brief Move assignment.
 	 */
-	constexpr Maybe<T>& operator=(Maybe&& rhs) noexcept(std::is_nothrow_move_assignable_v<value_type> &&
-														std::is_nothrow_move_constructible_v<value_type>)
-		requires(std::is_move_constructible_v<value_type> && std::is_move_assignable_v<value_type>)
+	constexpr Maybe<T>& operator=(Maybe&& rhs) noexcept
+		requires(std::is_nothrow_move_constructible_v<value_type> && std::is_nothrow_move_assignable_v<value_type>)
 	{
 		if (this == &rhs) {
 			return *this;
