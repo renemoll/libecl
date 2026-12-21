@@ -24,6 +24,7 @@ target_sources(libecl
 			"include/libecl/types/maybe.hpp"
 			"include/libecl/utilities/byte_reader.hpp"
 			"include/libecl/utilities/byte_writer.hpp"
+			"include/libecl/utilities/checksum.hpp"
 )
 
 target_sources(libecl
