@@ -10,19 +10,26 @@
 #ifndef LIBECL_CONTAINERS_ALIGNED_STORAGE_H
 #define LIBECL_CONTAINERS_ALIGNED_STORAGE_H
 
+#include <cassert>
 #include <cstddef>
+#include <new>
 #include <type_traits>
 #include <utility>
 
 namespace libecl::containers {
 
 /*!
+ * \class     AlignedStorage
  * \brief     Aligned memory to store an arbitrary object.
  * \ttparam T Type of the object to store.
  */
+// NOLINTBEGIN(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
+// Intentionally leaving m_storage uninitialized, as objects are constructed
+// in it via placement new (`store`/`emplace`), so zero-initialization would
+// only waste work.
 template <typename T>
 class AlignedStorage
-{
+{  // NOLINTEND(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
 public:
 	using value_type = T;
 	using pointer = std::add_pointer_t<T>;
@@ -31,15 +38,27 @@ public:
 	using const_reference = std::add_lvalue_reference_t<std::add_const_t<value_type>>;
 	using rvalue_reference = std::add_rvalue_reference_t<value_type>;
 
+	AlignedStorage() noexcept = default;
+	~AlignedStorage() noexcept
+	{
+		destroy();
+	}
+
+	AlignedStorage(const AlignedStorage&) = delete;
+	AlignedStorage& operator=(const AlignedStorage&) = delete;
+
+	AlignedStorage(AlignedStorage&&) = delete;
+	AlignedStorage& operator=(AlignedStorage&&) = delete;
+
 	/*!
 	 * \brief Store a copy of \a value in the buffer.
 	 * \pre   The buffer is empty, no object is stored in there.
 	 * \post  The object is stored in the buffer.
 	 */
-	template <typename U = T>
-		requires(std::is_nothrow_copy_constructible_v<U>)
 	void store(const_reference value)
+		requires(std::is_nothrow_copy_constructible_v<T>)
 	{
+		assert(m_data == nullptr);
 		m_data = ::new (&m_storage) value_type(value);
 	}
 
@@ -48,11 +67,11 @@ public:
 	 * \pre   The buffer is empty, no object is stored in there.
 	 * \post  The object is stored in the buffer.
 	 */
-	template <typename U = T>
-		requires(std::is_nothrow_move_constructible_v<U>)
 	void store(rvalue_reference value)
+		requires(std::is_nothrow_move_constructible_v<T>)
 	{
-		m_data = ::new (&m_storage) value_type(std::forward<T>(value));
+		assert(m_data == nullptr);
+		m_data = ::new (&m_storage) value_type(std::move(value));
 	}
 
 	/*!
@@ -60,19 +79,19 @@ public:
 	 * \pre   The buffer is empty, no object is stored in there.
 	 * \post  The object is stored in the buffer.
 	 */
-	template <typename U = T, typename... Args>
-		requires(std::is_nothrow_constructible_v<U, Args...>)
+	template <typename... Args>
+		requires(std::is_nothrow_constructible_v<T, Args...>)
 	void emplace(Args&&... args)
 	{
+		assert(m_data == nullptr);
 		m_data = ::new (&m_storage) value_type(std::forward<Args>(args)...);
 	}
 
 	/*!
 	 * \brief Destroy the object current stored.
-	 * \pre   An object is stored in the buffer.
 	 * \post  The buffer is empty.
 	 */
-	void destroy()
+	void destroy() noexcept(std::is_nothrow_destructible_v<T>)
 	{
 		if (m_data == nullptr) {
 			return;
@@ -84,21 +103,33 @@ public:
 
 	/*!
 	 * \return A pointer to the contents of the buffer.
-	 * \note   Only valid after something has been placed inside the buffer.
+	 * \pre    An object is stored in the buffer.
 	 */
-	[[nodiscard]] pointer data() noexcept
+	[[nodiscard]] constexpr pointer data() noexcept
 	{
+		assert(m_data != nullptr);
 		return m_data;
 	}
 
-	[[nodiscard]] const_pointer data() const noexcept
+	/*!
+	 * \return A pointer to the contents of the buffer.
+	 * \pre    An object is stored in the buffer.
+	 */
+	[[nodiscard]] constexpr const_pointer data() const noexcept
 	{
+		assert(m_data != nullptr);
 		return m_data;
+	}
+
+	//! \return True if the buffer is empty, false otherwise.
+	[[nodiscard]] constexpr bool empty() const noexcept
+	{
+		return m_data == nullptr;
 	}
 
 private:
 	// NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,hicpp-avoid-c-arrays,modernize-avoid-c-arrays)
-	alignas(T) std::byte m_storage[sizeof(T)] = {};
+	alignas(T) std::byte m_storage[sizeof(T)];
 	T* m_data = nullptr;
 };
 }  // namespace libecl::containers

@@ -17,7 +17,10 @@ using namespace libecl::containers;
 
 SCENARIO("AlignedStorage: type traits")
 {
-	static_assert(std::is_trivially_destructible_v<AlignedStorage<int>>);
+	static_assert(std::is_default_constructible_v<AlignedStorage<int>>);
+	static_assert(!std::is_copy_constructible_v<AlignedStorage<int>>);
+	static_assert(!std::is_move_constructible_v<AlignedStorage<int>>);
+	static_assert(!std::is_trivially_destructible_v<AlignedStorage<int>>);
 }
 
 SCENARIO("AlignedStorage: empty")
@@ -28,7 +31,7 @@ SCENARIO("AlignedStorage: empty")
 
 		THEN("data is empty")
 		{
-			REQUIRE(dut.data() == nullptr);
+			REQUIRE(dut.empty());
 		}
 
 		WHEN("destroying the empty buffer")
@@ -37,7 +40,7 @@ SCENARIO("AlignedStorage: empty")
 
 			THEN("data is still empty")
 			{
-				REQUIRE(dut.data() == nullptr);
+				REQUIRE(dut.empty());
 			}
 		}
 	}
@@ -65,12 +68,13 @@ SCENARIO("AlignedStorage: trivial type")
 
 				THEN("data is empty")
 				{
-					REQUIRE(dut.data() == nullptr);
+					REQUIRE(dut.empty());
 				}
 			}
 
 			WHEN("storing another value")
 			{
+				dut.destroy();
 				dut.store(99);
 
 				THEN("data is updated in the buffer")
@@ -115,7 +119,7 @@ SCENARIO("AlignedStorage: non-copyable, non-movable type")
 
 			THEN("data is empty")
 			{
-				REQUIRE(dut.data() == nullptr);
+				REQUIRE(dut.empty());
 			}
 		}
 	}
