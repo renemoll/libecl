@@ -1,8 +1,8 @@
 #
-# SPDX-FileCopyrightText: 2025 René Moll
+# SPDX-FileCopyrightText: 2025-2026 René Moll
 # SPDX-License-Identifier: CC0-1.0
 #
 
 CompileFlags:
-  CompilationDatabase: build/ninja-debug
-  Add: [-std=c++20, -Ilibecl/include]
+  CompilationDatabase: build/ninja-gcc
+  Add: [-std=c++20, -Ilibecl/include, -Ibuild/ninja-gcc/include]
