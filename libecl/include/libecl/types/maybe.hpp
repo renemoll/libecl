@@ -3,7 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *
- * SPDX-FileCopyrightText: 2025 René Moll
+ * SPDX-FileCopyrightText: 2025-2026 René Moll
  * SPDX-License-Identifier: MPL-2.0
  */
 
@@ -28,7 +28,7 @@ struct Overload : Ts...
 	using Ts::operator()...;
 
 #if __cplusplus >= 202302L
-	consteval void operator()(auto) const
+	consteval void operator()(auto /*unused*/) const
 	{
 		static_assert(false, "Unsupported type");
 	}
@@ -197,14 +197,8 @@ public:
 	{
 		if (rhs.has_value()) {
 			if (auto const* val = std::get_if<U>(&rhs.m_storage)) {
-				std::ignore = val;
-#pragma GCC diagnostic push
-#if BOB_COMPILER_GCC
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#endif
-				m_storage.template emplace<value_type>(std::move(std::get<U>(std::move(rhs.m_storage))));
-#pragma GCC diagnostic pop
-				rhs.m_storage = std::nullopt;
+				m_storage.template emplace<value_type>(std::move(*val));
+				rhs.reset();
 			}
 		}
 	}
@@ -355,7 +349,7 @@ public:
 	 */
 	[[nodiscard]] constexpr bool has_value() const noexcept
 	{
-		return match([](T const&) { return true; }, [&](std::nullopt_t) { return false; });
+		return std::holds_alternative<T>(m_storage);
 	}
 
 	/*!
@@ -434,7 +428,7 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::get<T>(m_storage));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
@@ -451,7 +445,7 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::get<T>(m_storage));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
@@ -468,7 +462,7 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::move(std::get<T>(m_storage)));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
@@ -485,12 +479,12 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::move(std::get<T>(m_storage)));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
@@ -506,7 +500,7 @@ public:
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
@@ -522,7 +516,7 @@ public:
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
@@ -538,7 +532,7 @@ public:
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
