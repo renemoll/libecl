@@ -12,6 +12,7 @@
 
 #include "libecl/bob_config_options.hpp"
 #include "libecl/containers/aligned_storage.hpp"
+#include "libecl/types/maybe.hpp"
 
 #include <array>
 #include <atomic>
@@ -28,13 +29,11 @@ namespace libecl::containers {
  * \tparam T The type to store.
  * \tparam N Queue capacity.
  * \todo     Verify move only types
- * \todo	 Add front with Maybe type
  *
- * Single Producer, Single Consumer queue with fixed capacity.
+ * Single Producer, Single Consumer queue with:
  * - Fixed capacity.
  * - Wait-free & lock-free.
  * - Does not overwrite existing data when full.
- * - try_push, try_pop and try_emplace will not block, but return false when full/empty.
  */
 template <typename T, std::size_t N>
 class QueueSpsc
@@ -83,28 +82,6 @@ public:
 		const auto write_index = m_write.load(std::memory_order_relaxed);
 		return next_index(write_index) == read_index;
 	}
-
-	/*!
-	 * \returns A reference to the first element.
-	 * \pre     Queue must not be empty.
-	 * \todo    Replace with Maybe type to avoid potential UB
-	 */
-	// [[nodiscard]] reference front() noexcept
-	// {
-	// 	assert(!empty());
-	// 	return *m_storage[m_read].data();
-	// }
-
-	/*!
-	 * \returns A constant reference to the first element.
-	 * \pre     Queue must not be empty.
-	 * \todo    Replace with Maybe type to avoid potential UB
-	 */
-	// [[nodiscard]] const_reference front() const noexcept
-	// {
-	// 	assert(!empty());
-	// 	return *m_storage[m_read].data();
-	// }
 
 	/*!
 	 * \brief   Tries to push the given \a value into an empty slot within the queue.
@@ -177,6 +154,26 @@ public:
 	}
 
 	/*!
+	 * \brief   Removes and returns the first element, or an empty Maybe if the queue is empty.
+	 * \returns A Maybe containing the removed element, or an empty Maybe.
+	 */
+	[[nodiscard]] Maybe<value_type> pop() noexcept
+		requires(std::is_nothrow_move_constructible_v<value_type>)
+	{
+		size_type read_index = 0;
+		if (!try_pop_index(read_index)) {
+			return {};
+		}
+
+		Maybe<value_type> result{std::in_place, std::move(*m_storage[read_index].data())};
+		m_storage[read_index].destroy();
+
+		const size_type next_read = next_index(read_index);
+		m_read.store(next_read, std::memory_order_release);
+		return result;
+	}
+
+	/*!
 	 * \brief   Tries to remove the first element and move it into \a value.
 	 * \param   value The destination for the removed element.
 	 * \returns True when an element is removed, false if the queue is empty.
@@ -184,12 +181,9 @@ public:
 	[[nodiscard]] bool try_pop(value_type& value) noexcept
 		requires(std::is_nothrow_move_assignable_v<value_type>)
 	{
-		const size_type read_index = m_read.load(std::memory_order_relaxed);
-		if (read_index == m_write_cache) [[unlikely]] {
-			m_write_cache = m_write.load(std::memory_order_acquire);
-			if (read_index == m_write_cache) [[unlikely]] {
-				return false;  // queue is empty
-			}
+		size_type read_index = 0;
+		if (!try_pop_index(read_index)) {
+			return false;
 		}
 
 		value = std::move(*m_storage[read_index].data());
@@ -242,6 +236,18 @@ private:
 	alignas(padding_size) std::atomic<size_type> m_read{0};
 	alignas(padding_size) size_type m_write_cache{0};
 	alignas(padding_size) size_type m_read_cache{0};
+
+	[[nodiscard]] bool try_pop_index(size_type& read_index) noexcept
+	{
+		read_index = m_read.load(std::memory_order_relaxed);
+		if (read_index == m_write_cache) [[unlikely]] {
+			m_write_cache = m_write.load(std::memory_order_acquire);
+			if (read_index == m_write_cache) [[unlikely]] {
+				return false;
+			}
+		}
+		return true;
+	}
 
 	[[nodiscard]] std::size_t next_index(std::size_t index) const noexcept
 	{

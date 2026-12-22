@@ -9,6 +9,7 @@
 
 #include "libecl/containers/queue_spsc.hpp"
 
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -110,6 +111,63 @@ SCENARIO("QueueSpsc: initialization")
 	}
 }
 
+SCENARIO("QueueSpsc: pop returns a Maybe")
+{
+	QueueSpsc<int, 3> dut{};
+
+	REQUIRE_FALSE(dut.pop().has_value());
+
+	REQUIRE(dut.try_push(1));
+	REQUIRE(dut.try_push(2));
+
+	auto first = dut.pop();
+	REQUIRE(first.has_value());
+	REQUIRE(first.value_or(0) == 1);
+
+	auto second = dut.pop();
+	REQUIRE(second.has_value());
+	REQUIRE(second.value_or(0) == 2);
+
+	REQUIRE_FALSE(dut.pop().has_value());
+	REQUIRE(dut.empty());
+}
+
+SCENARIO("QueueSpsc: pop supports move-constructible-only types")
+{
+	struct MoveOnly
+	{
+		explicit MoveOnly(int value) noexcept
+			: m_value{value}
+		{
+		}
+
+		MoveOnly(const MoveOnly&) = delete;
+		MoveOnly& operator=(const MoveOnly&) = delete;
+		MoveOnly(MoveOnly&&) noexcept = default;
+		MoveOnly& operator=(MoveOnly&&) = delete;
+
+		[[nodiscard]] int value() const noexcept
+		{
+			return m_value;
+		}
+
+	private:
+		int m_value;
+	};
+
+	static_assert(!std::is_copy_constructible_v<MoveOnly>);
+	static_assert(!std::is_move_assignable_v<MoveOnly>);
+	static_assert(std::is_nothrow_move_constructible_v<MoveOnly>);
+
+	QueueSpsc<MoveOnly, 2> dut{};
+	REQUIRE(dut.try_emplace(42));
+
+	const auto result = dut.pop();
+	REQUIRE(result.has_value());
+	REQUIRE(result.match([](const MoveOnly& value) { return value.value(); }, [](std::nullopt_t) { return -1; }) == 42);
+	REQUIRE(dut.empty());
+}
+
 SCENARIO("QueueSpsc: push/pop")
 {
 	GIVEN("an empty queue")
@@ -121,11 +179,6 @@ SCENARIO("QueueSpsc: push/pop")
 		{
 			REQUIRE(dut.empty());
 			REQUIRE(dut.try_push(1));
-
-			// THEN("the element is stored")
-			// {
-			// 	REQUIRE(dut.front() == 1);
-			// }
 
 			THEN("queue is not empty, nor full")
 			{
@@ -139,11 +192,6 @@ SCENARIO("QueueSpsc: push/pop")
 			for (std::size_t i = 0; i < dut.capacity(); ++i) {
 				REQUIRE(dut.try_push(i + 1));
 				REQUIRE_FALSE(dut.empty());
-
-				// THEN("the front remains intact")
-				// {
-				// 	REQUIRE(dut.front() == 1);
-				// }
 			}
 
 			THEN("no new data can be queued")
@@ -161,7 +209,6 @@ SCENARIO("QueueSpsc: push/pop")
 			{
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
-					// REQUIRE(dut.front() == (i + 1));
 					REQUIRE(dut.try_pop(value));
 					REQUIRE(value == (i + 1));
 				}
@@ -176,7 +223,6 @@ SCENARIO("QueueSpsc: push/pop")
 		for (std::size_t i = 0; i < dut.capacity(); ++i) {
 			REQUIRE(dut.try_push(i + 1));
 		}
-		// REQUIRE(dut.front() == 1);
 		REQUIRE(dut.full());
 		REQUIRE_FALSE(dut.empty());
 
@@ -186,11 +232,6 @@ SCENARIO("QueueSpsc: push/pop")
 			{
 				REQUIRE_FALSE(dut.try_push(99));
 			}
-
-			// THEN("the oldest entry is retained")
-			// {
-			// 	REQUIRE(dut.front() == 1);
-			// }
 		}
 
 		WHEN("only after data is popped")
@@ -201,11 +242,6 @@ SCENARIO("QueueSpsc: push/pop")
 
 			REQUIRE_FALSE(dut.full());
 			REQUIRE_FALSE(dut.empty());
-
-			// THEN("the oldest entry is removed")
-			// {
-			// 	REQUIRE(dut.front() == 2);
-			// }
 
 			THEN("new data can be pushed to the queue")
 			{
@@ -223,11 +259,6 @@ SCENARIO("QueueSpsc: push/pop")
 			std::size_t value = 0;
 			for (std::size_t i = 0; i < dut.capacity(); ++i) {
 				REQUIRE_FALSE(dut.empty());
-				// THEN("front retruns the oldest entry")
-				// {
-				// 	REQUIRE(dut.front() == (i + 1));
-				// }
-
 				REQUIRE(dut.try_pop(value));
 				REQUIRE(value == (i + 1));
 				REQUIRE_FALSE(dut.full());
@@ -253,11 +284,6 @@ SCENARIO("QueueSpsc: emplace")
 		{
 			REQUIRE(dut.try_emplace(1U));
 
-			// THEN("the element is stored")
-			// {
-			// 	REQUIRE(dut.front() == 1);
-			// }
-
 			THEN("queue is not empty, nor full")
 			{
 				REQUIRE_FALSE(dut.empty());
@@ -270,11 +296,6 @@ SCENARIO("QueueSpsc: emplace")
 			for (std::size_t i = 0; i < dut.capacity(); ++i) {
 				REQUIRE(dut.try_emplace(i + 1U));
 				REQUIRE_FALSE(dut.empty());
-
-				// THEN("the front remains intact")
-				// {
-				// 	REQUIRE(dut.front() == 1);
-				// }
 			}
 
 			THEN("no new data can be queued")
@@ -292,7 +313,6 @@ SCENARIO("QueueSpsc: emplace")
 			{
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
-					// REQUIRE(dut.front() == (i + 1));
 					REQUIRE(dut.try_pop(value));
 					REQUIRE(value == (i + 1));
 				}
@@ -307,7 +327,6 @@ SCENARIO("QueueSpsc: emplace")
 		for (std::size_t i = 0; i < dut.capacity(); ++i) {
 			REQUIRE(dut.try_push(i + 1));
 		}
-		// REQUIRE(dut.front() == 1);
 		REQUIRE(dut.full());
 		REQUIRE_FALSE(dut.empty());
 
@@ -317,11 +336,6 @@ SCENARIO("QueueSpsc: emplace")
 			{
 				REQUIRE_FALSE(dut.try_emplace(99U));
 			}
-
-			// THEN("the oldest entry is overwritten")
-			// {
-			// 	REQUIRE(dut.front() == 1);
-			// }
 		}
 
 		WHEN("only after data is popped")
@@ -332,11 +346,6 @@ SCENARIO("QueueSpsc: emplace")
 
 			REQUIRE_FALSE(dut.full());
 			REQUIRE_FALSE(dut.empty());
-
-			// THEN("the oldest entry is removed")
-			// {
-			// 	REQUIRE(dut.front() == 2);
-			// }
 
 			THEN("new data can be pushed to the queue")
 			{
@@ -446,10 +455,6 @@ SCENARIO("QueueSpsc: store objects")
 		{
 			REQUIRE(dut.try_emplace(6));
 
-			// THEN("value can be retrieved")
-			// {
-			// 	REQUIRE(dut.front().m_value == 6);
-			// }
 			THEN("number of allocations match calls to emplace")
 			{
 				REQUIRE(allocations == 1);
@@ -564,10 +569,6 @@ SCENARIO("QueueSpsc: store objects without default constructors")
 		{
 			REQUIRE(dut.try_emplace(6));
 
-			// THEN("value can be retrieved")
-			// {
-			// 	REQUIRE(dut.front().m_value == 6);
-			// }
 			THEN("number of allocations match calls to emplace")
 			{
 				REQUIRE(allocations == 1);
