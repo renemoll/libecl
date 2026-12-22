@@ -30,7 +30,7 @@ jobs:
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-tidy cmake ninja-build g++ gcovr cppcheck flawfinder catch2 iwyu
+          sudo apt-get install clang-tidy cmake ninja-build g++ gcovr cppcheck flawfinder catch2 iwyu libbenchmark-dev
 
       - name: Build & test
         run: |
