@@ -36,6 +36,7 @@ namespace libecl::containers {
  * - Does not overwrite existing data when full.
  */
 template <typename T, std::size_t N>
+	requires(std::is_nothrow_destructible_v<T>)
 class QueueSpsc
 {
 	static_assert(N > 0, "Queue capacity must be greater than 0.");
@@ -198,7 +199,7 @@ public:
 	 * \brief Resets the queue, any stored objects are destroyed.
 	 * \note  This operation is not thread-safe and should only be called when no other thread is accessing the queue.
 	 */
-	void clear()
+	void clear() noexcept
 	{
 		size_type read_index = m_read;
 		size_type write_index = m_write;
@@ -215,7 +216,7 @@ public:
 
 private:
 	// Note: m_storage has size `N + 1` to allow differentiation between full and empty.
-	std::array<AlignedStorage<value_type>, N + 1> m_storage = {};
+	std::array<AlignedStorage<value_type>, N + 1> m_storage;
 
 #if defined(__cpp_lib_hardware_interference_size) && (__cpp_lib_hardware_interference_size >= 201603L)
 #pragma GCC diagnostic push

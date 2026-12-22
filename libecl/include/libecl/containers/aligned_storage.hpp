@@ -28,6 +28,7 @@ namespace libecl::containers {
 // in it via placement new (`store`/`emplace`), so zero-initialization would
 // only waste work.
 template <typename T>
+	requires(std::is_nothrow_destructible_v<T>)
 class AlignedStorage
 {  // NOLINTEND(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
 public:
@@ -55,7 +56,7 @@ public:
 	 * \pre   The buffer is empty, no object is stored in there.
 	 * \post  The object is stored in the buffer.
 	 */
-	void store(const_reference value)
+	void store(const_reference value) noexcept
 		requires(std::is_nothrow_copy_constructible_v<T>)
 	{
 		assert(m_data == nullptr);
@@ -67,7 +68,7 @@ public:
 	 * \pre   The buffer is empty, no object is stored in there.
 	 * \post  The object is stored in the buffer.
 	 */
-	void store(rvalue_reference value)
+	void store(rvalue_reference value) noexcept
 		requires(std::is_nothrow_move_constructible_v<T>)
 	{
 		assert(m_data == nullptr);
@@ -81,7 +82,7 @@ public:
 	 */
 	template <typename... Args>
 		requires(std::is_nothrow_constructible_v<T, Args...>)
-	void emplace(Args&&... args)
+	void emplace(Args&&... args) noexcept
 	{
 		assert(m_data == nullptr);
 		m_data = ::new (&m_storage) value_type(std::forward<Args>(args)...);
@@ -91,7 +92,7 @@ public:
 	 * \brief Destroy the object current stored.
 	 * \post  The buffer is empty.
 	 */
-	void destroy() noexcept(std::is_nothrow_destructible_v<T>)
+	void destroy() noexcept
 	{
 		if (m_data == nullptr) {
 			return;
