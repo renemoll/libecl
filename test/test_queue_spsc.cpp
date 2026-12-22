@@ -50,7 +50,7 @@ SCENARIO("QueueSpsc: type traits")
 	static_assert(!std::is_nothrow_move_assignable_v<CopyConstructionOnly>);
 
 	using CopyQueue = QueueSpsc<CopyConstructionOnly, capacity>;
-	static_assert(requires(CopyQueue& q, const CopyConstructionOnly& value) { q.push(value); });
+	static_assert(requires(CopyQueue& q, const CopyConstructionOnly& value) { q.try_push(value); });
 
 	struct MoveConstructionOnly
 	{
@@ -64,8 +64,8 @@ SCENARIO("QueueSpsc: type traits")
 	static_assert(!std::is_nothrow_move_assignable_v<MoveConstructionOnly>);
 
 	using MoveQueue = QueueSpsc<MoveConstructionOnly, capacity>;
-	static_assert(requires(MoveQueue& q, MoveConstructionOnly&& value) { q.push(std::move(value)); });
-	static_assert(requires(MoveQueue& q) { q.emplace(); });
+	static_assert(requires(MoveQueue& q, MoveConstructionOnly&& value) { q.try_push(std::move(value)); });
+	static_assert(requires(MoveQueue& q) { q.try_emplace(); });
 
 	struct ThrowingMoveAssign
 	{
@@ -82,7 +82,7 @@ SCENARIO("QueueSpsc: type traits")
 	static_assert(!std::is_nothrow_move_assignable_v<ThrowingMoveAssign>);
 
 	using ThrowingAssignQueue = QueueSpsc<ThrowingMoveAssign, capacity>;
-	static_assert(requires(ThrowingAssignQueue& q, ThrowingMoveAssign&& value) { q.push(std::move(value)); });
+	static_assert(requires(ThrowingAssignQueue& q, ThrowingMoveAssign&& value) { q.try_push(std::move(value)); });
 }
 
 SCENARIO("QueueSpsc: initialization")
@@ -105,7 +105,7 @@ SCENARIO("QueueSpsc: initialization")
 		THEN("pop fails")
 		{
 			uint8_t value = 0;
-			REQUIRE_FALSE(dut.pop(value));
+			REQUIRE_FALSE(dut.try_pop(value));
 		}
 	}
 }
@@ -120,7 +120,7 @@ SCENARIO("QueueSpsc: push/pop")
 		WHEN("pushing a single element")
 		{
 			REQUIRE(dut.empty());
-			REQUIRE(dut.push(1));
+			REQUIRE(dut.try_push(1));
 
 			// THEN("the element is stored")
 			// {
@@ -137,7 +137,7 @@ SCENARIO("QueueSpsc: push/pop")
 		WHEN("pushing data until full")
 		{
 			for (std::size_t i = 0; i < dut.capacity(); ++i) {
-				REQUIRE(dut.push(i + 1));
+				REQUIRE(dut.try_push(i + 1));
 				REQUIRE_FALSE(dut.empty());
 
 				// THEN("the front remains intact")
@@ -148,7 +148,7 @@ SCENARIO("QueueSpsc: push/pop")
 
 			THEN("no new data can be queued")
 			{
-				REQUIRE_FALSE(dut.push(0));
+				REQUIRE_FALSE(dut.try_push(0));
 			}
 
 			THEN("queue full and not not empty")
@@ -162,7 +162,7 @@ SCENARIO("QueueSpsc: push/pop")
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
 					// REQUIRE(dut.front() == (i + 1));
-					dut.pop(value);
+					REQUIRE(dut.try_pop(value));
 					REQUIRE(value == (i + 1));
 				}
 			}
@@ -174,7 +174,7 @@ SCENARIO("QueueSpsc: push/pop")
 		constexpr std::size_t capacity = 6;
 		QueueSpsc<std::size_t, capacity> dut{};
 		for (std::size_t i = 0; i < dut.capacity(); ++i) {
-			REQUIRE(dut.push(i + 1));
+			REQUIRE(dut.try_push(i + 1));
 		}
 		// REQUIRE(dut.front() == 1);
 		REQUIRE(dut.full());
@@ -184,7 +184,7 @@ SCENARIO("QueueSpsc: push/pop")
 		{
 			THEN("push fails")
 			{
-				REQUIRE_FALSE(dut.push(99));
+				REQUIRE_FALSE(dut.try_push(99));
 			}
 
 			// THEN("the oldest entry is retained")
@@ -196,7 +196,7 @@ SCENARIO("QueueSpsc: push/pop")
 		WHEN("only after data is popped")
 		{
 			std::size_t value = 0;
-			REQUIRE(dut.pop(value));
+			REQUIRE(dut.try_pop(value));
 			REQUIRE(value == 1);
 
 			REQUIRE_FALSE(dut.full());
@@ -209,15 +209,15 @@ SCENARIO("QueueSpsc: push/pop")
 
 			THEN("new data can be pushed to the queue")
 			{
-				REQUIRE(dut.push(dut.capacity()));
+				REQUIRE(dut.try_push(dut.capacity()));
 				REQUIRE(dut.full());
-				REQUIRE_FALSE(dut.push(dut.capacity() + 1));
+				REQUIRE_FALSE(dut.try_push(dut.capacity() + 1));
 			}
 		}
 
 		WHEN("pop is called until empty")
 		{
-			REQUIRE_FALSE(dut.push(0));
+			REQUIRE_FALSE(dut.try_push(0));
 			REQUIRE(dut.full());
 
 			std::size_t value = 0;
@@ -228,7 +228,7 @@ SCENARIO("QueueSpsc: push/pop")
 				// 	REQUIRE(dut.front() == (i + 1));
 				// }
 
-				REQUIRE(dut.pop(value));
+				REQUIRE(dut.try_pop(value));
 				REQUIRE(value == (i + 1));
 				REQUIRE_FALSE(dut.full());
 			}
@@ -236,7 +236,7 @@ SCENARIO("QueueSpsc: push/pop")
 			THEN("queue is empty")
 			{
 				REQUIRE(dut.empty());
-				REQUIRE_FALSE(dut.pop(value));
+				REQUIRE_FALSE(dut.try_pop(value));
 			}
 		}
 	}
@@ -251,7 +251,7 @@ SCENARIO("QueueSpsc: emplace")
 
 		WHEN("emplacing a single element")
 		{
-			REQUIRE(dut.emplace(1U));
+			REQUIRE(dut.try_emplace(1U));
 
 			// THEN("the element is stored")
 			// {
@@ -268,7 +268,7 @@ SCENARIO("QueueSpsc: emplace")
 		WHEN("emplacing data until full")
 		{
 			for (std::size_t i = 0; i < dut.capacity(); ++i) {
-				REQUIRE(dut.emplace(i + 1U));
+				REQUIRE(dut.try_emplace(i + 1U));
 				REQUIRE_FALSE(dut.empty());
 
 				// THEN("the front remains intact")
@@ -279,7 +279,7 @@ SCENARIO("QueueSpsc: emplace")
 
 			THEN("no new data can be queued")
 			{
-				REQUIRE_FALSE(dut.push(0));
+				REQUIRE_FALSE(dut.try_push(0));
 			}
 
 			THEN("queue full and not not empty")
@@ -293,7 +293,7 @@ SCENARIO("QueueSpsc: emplace")
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
 					// REQUIRE(dut.front() == (i + 1));
-					dut.pop(value);
+					REQUIRE(dut.try_pop(value));
 					REQUIRE(value == (i + 1));
 				}
 			}
@@ -305,7 +305,7 @@ SCENARIO("QueueSpsc: emplace")
 		constexpr std::size_t capacity = 6;
 		QueueSpsc<std::size_t, capacity> dut{};
 		for (std::size_t i = 0; i < dut.capacity(); ++i) {
-			REQUIRE(dut.push(i + 1));
+			REQUIRE(dut.try_push(i + 1));
 		}
 		// REQUIRE(dut.front() == 1);
 		REQUIRE(dut.full());
@@ -315,7 +315,7 @@ SCENARIO("QueueSpsc: emplace")
 		{
 			THEN("emplace fails")
 			{
-				REQUIRE(dut.emplace(99U) == nullptr);
+				REQUIRE_FALSE(dut.try_emplace(99U));
 			}
 
 			// THEN("the oldest entry is overwritten")
@@ -327,7 +327,7 @@ SCENARIO("QueueSpsc: emplace")
 		WHEN("only after data is popped")
 		{
 			std::size_t value = 0;
-			REQUIRE(dut.pop(value));
+			REQUIRE(dut.try_pop(value));
 			REQUIRE(value == 1);
 
 			REQUIRE_FALSE(dut.full());
@@ -340,9 +340,9 @@ SCENARIO("QueueSpsc: emplace")
 
 			THEN("new data can be pushed to the queue")
 			{
-				REQUIRE(dut.emplace(dut.capacity()));
+				REQUIRE(dut.try_emplace(dut.capacity()));
 				REQUIRE(dut.full());
-				REQUIRE(dut.emplace(dut.capacity() + 1) == nullptr);
+				REQUIRE_FALSE(dut.try_emplace(dut.capacity() + 1));
 			}
 		}
 	}
@@ -410,9 +410,9 @@ SCENARIO("QueueSpsc: store objects")
 
 		WHEN("pushing data to the queue")
 		{
-			REQUIRE(dut.push(Element{2}));
-			REQUIRE(dut.push(Element{}));
-			REQUIRE(dut.push(Element{4}));
+			REQUIRE(dut.try_push(Element{2}));
+			REQUIRE(dut.try_push(Element{}));
+			REQUIRE(dut.try_push(Element{4}));
 
 			THEN("number of allocations match calls to push")
 			{
@@ -444,9 +444,7 @@ SCENARIO("QueueSpsc: store objects")
 
 		WHEN("creating objects in place")
 		{
-			const auto* result = dut.emplace(6);
-			REQUIRE(result != nullptr);
-			REQUIRE(result->m_value == 6);
+			REQUIRE(dut.try_emplace(6));
 
 			// THEN("value can be retrieved")
 			// {
@@ -464,7 +462,7 @@ SCENARIO("QueueSpsc: store objects")
 			{
 				{
 					auto value = Element{0};
-					REQUIRE(dut.pop(value));
+					REQUIRE(dut.try_pop(value));
 					REQUIRE(value.m_value == 6);
 				}
 
@@ -531,8 +529,8 @@ SCENARIO("QueueSpsc: store objects without default constructors")
 
 		WHEN("pushing data to the queue")
 		{
-			REQUIRE(dut.push(Element{2}));
-			REQUIRE(dut.push(Element{4}));
+			REQUIRE(dut.try_push(Element{2}));
+			REQUIRE(dut.try_push(Element{4}));
 
 			THEN("number of allocations match calls to push")
 			{
@@ -564,9 +562,7 @@ SCENARIO("QueueSpsc: store objects without default constructors")
 
 		WHEN("creating objects in place")
 		{
-			const auto* result = dut.emplace(6);
-			REQUIRE(result != nullptr);
-			REQUIRE(result->m_value == 6);
+			REQUIRE(dut.try_emplace(6));
 
 			// THEN("value can be retrieved")
 			// {
@@ -584,7 +580,7 @@ SCENARIO("QueueSpsc: store objects without default constructors")
 			{
 				{
 					auto value = Element{0};
-					REQUIRE(dut.pop(value));
+					REQUIRE(dut.try_pop(value));
 					REQUIRE(value.m_value == 6);
 				}
 
@@ -604,22 +600,22 @@ SCENARIO("QueueSpsc: clear resets trivially destructible types for reuse")
 {
 	QueueSpsc<int, 3> dut{};
 
-	REQUIRE(dut.push(1));
-	REQUIRE(dut.push(2));
-	REQUIRE(dut.push(3));
+	REQUIRE(dut.try_push(1));
+	REQUIRE(dut.try_push(2));
+	REQUIRE(dut.try_push(3));
 	REQUIRE(dut.full());
 
 	dut.clear();
 	REQUIRE(dut.empty());
 	REQUIRE_FALSE(dut.full());
 
-	REQUIRE(dut.push(4));
-	REQUIRE(dut.push(5));
+	REQUIRE(dut.try_push(4));
+	REQUIRE(dut.try_push(5));
 
 	int value = 0;
-	REQUIRE(dut.pop(value));
+	REQUIRE(dut.try_pop(value));
 	REQUIRE(value == 4);
-	REQUIRE(dut.pop(value));
+	REQUIRE(dut.try_pop(value));
 	REQUIRE(value == 5);
 	REQUIRE(dut.empty());
 }
@@ -653,14 +649,14 @@ SCENARIO("QueueSpsc: clear calls the destructor for non-trivially destructible t
 
 	{
 		QueueSpsc<Element, 3> dut{};
-		REQUIRE(dut.emplace(1) != nullptr);
-		REQUIRE(dut.emplace(2) != nullptr);
-		REQUIRE(dut.emplace(3) != nullptr);
+		REQUIRE(dut.try_emplace(1));
+		REQUIRE(dut.try_emplace(2));
+		REQUIRE(dut.try_emplace(3));
 
 		auto output = Element{0};
-		REQUIRE(dut.pop(output));
+		REQUIRE(dut.try_pop(output));
 		REQUIRE(output.m_value == 1);
-		REQUIRE(dut.emplace(4) != nullptr);
+		REQUIRE(dut.try_emplace(4));
 
 		dut.clear();
 		REQUIRE(dut.empty());
@@ -699,9 +695,9 @@ SCENARIO("QueueSpsc: destructor calls the destructor for non-trivially destructi
 
 	{
 		QueueSpsc<Element, 4> dut{};
-		REQUIRE(dut.emplace(11) != nullptr);
-		REQUIRE(dut.emplace(12) != nullptr);
-		REQUIRE(dut.emplace(13) != nullptr);
+		REQUIRE(dut.try_emplace(11));
+		REQUIRE(dut.try_emplace(12));
+		REQUIRE(dut.try_emplace(13));
 		REQUIRE(allocations == 3);
 		REQUIRE(deallocations == 0);
 	}

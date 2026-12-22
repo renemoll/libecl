@@ -34,7 +34,7 @@ namespace libecl::containers {
  * - Fixed capacity.
  * - Wait-free & lock-free.
  * - Does not overwrite existing data when full.
- * - push and pop will not block, but will return false when the queue is full/empty.
+ * - try_push, try_pop and try_emplace will not block, but return false when full/empty.
  */
 template <typename T, std::size_t N>
 class QueueSpsc
@@ -107,13 +107,11 @@ public:
 	// }
 
 	/*!
-	 * \brief   Pushes the given \a value into an empty slot within the queue.
+	 * \brief   Tries to push the given \a value into an empty slot within the queue.
 	 * \param   value The value to store.
 	 * \returns True when \a value is accepted, false if the queue is full.
-	 *
-	 * \todo try_push and use try_emplace?
 	 */
-	bool push(const_reference value) noexcept
+	[[nodiscard]] bool try_push(const_reference value) noexcept
 		requires(std::is_nothrow_copy_constructible_v<value_type>)
 	{
 		const size_type write_index = m_write.load(std::memory_order_relaxed);
@@ -132,13 +130,11 @@ public:
 	}
 
 	/*!
-	 * \brief   Pushes the given \a value into an empty slot within the queue.
+	 * \brief   Tries to push the given \a value into an empty slot within the queue.
 	 * \param   value The value to store.
 	 * \returns True when \a value is accepted, false if the queue is full.
-	 *
-	 * \todo try_push and forward to try_emplace? is_constructible?
 	 */
-	bool push(r_reference value) noexcept
+	[[nodiscard]] bool try_push(r_reference value) noexcept
 		requires(std::is_nothrow_move_constructible_v<value_type>)
 	{
 		const size_type write_index = m_write.load(std::memory_order_relaxed);
@@ -157,15 +153,13 @@ public:
 	}
 
 	/*!
-	 * \brief   Constructs a new object, in-place, in an empty slot within the queue.
+	 * \brief   Tries to construct a new object, in-place, in an empty slot within the queue.
 	 * \param   args The arguments to the new object.
-	 * \returns A pointer to the newly created object when space was available, nullptr otherwise.
-	 *
-	 * \todo try_emplace? and return bool?
+	 * \returns True when the object was constructed, false if the queue is full.
 	 */
 	template <typename... Args>
 		requires(std::is_nothrow_constructible_v<T, Args...>)
-	pointer emplace(Args&&... args) noexcept
+	[[nodiscard]] bool try_emplace(Args&&... args) noexcept
 	{
 		const size_type write_index = m_write.load(std::memory_order_relaxed);
 		const size_type next_write = next_index(write_index);
@@ -173,21 +167,21 @@ public:
 		if (next_write == m_read_cache) [[unlikely]] {
 			m_read_cache = m_read.load(std::memory_order_acquire);
 			if (next_write == m_read_cache) [[unlikely]] {
-				return nullptr;
+				return false;
 			}
 		}
 
 		m_storage[write_index].emplace(std::forward<Args>(args)...);
 		m_write.store(next_write, std::memory_order_release);
-		return m_storage[write_index].data();
+		return true;
 	}
 
 	/*!
-	 * \returns True when the last element is removed from the queue.
-	 * \todo try_pop? or consume as we pop and return?
-	 * \todo add alternative with optional type (move constructable).
+	 * \brief   Tries to remove the first element and move it into \a value.
+	 * \param   value The destination for the removed element.
+	 * \returns True when an element is removed, false if the queue is empty.
 	 */
-	bool pop(value_type& value) noexcept
+	[[nodiscard]] bool try_pop(value_type& value) noexcept
 		requires(std::is_nothrow_move_assignable_v<value_type>)
 	{
 		const size_type read_index = m_read.load(std::memory_order_relaxed);

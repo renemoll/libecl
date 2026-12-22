@@ -34,7 +34,7 @@ SCENARIO("QueueSpsc: single producer single consumer")
 		auto consumer = std::jthread([&] {
 			for (auto i = 0; i < num_items; ++i) {
 				auto value = 0;
-				while (!queue.pop(value)) {
+				while (!queue.try_pop(value)) {
 				}
 				if (value != i) {
 					mismatch_detected = true;
@@ -44,7 +44,7 @@ SCENARIO("QueueSpsc: single producer single consumer")
 
 		auto start = std::chrono::steady_clock::now();
 		for (auto i = 0; i < num_items; ++i) {
-			while (!queue.push(i)) {
+			while (!queue.try_push(i)) {
 			}
 		}
 		while (!queue.empty()) {
