@@ -33,7 +33,7 @@ bob_configure_target(unittests
 	ENABLE_CLANG_TIDY Off
 )
 bob_generate_coverage_report(
-	TARGET
+	TARGET_NAME
 		libecl-coverage
 	RUNNER
 		unittests
