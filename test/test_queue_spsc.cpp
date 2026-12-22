@@ -17,170 +17,629 @@
 
 using namespace libecl::containers;
 
+namespace {
+
+enum Method
+{
+	DefaultConstructed,
+	CopyConstructed,
+	MoveConstructed,
+	ValueConstructed,
+	MovedFrom,
+	CopyAssigned,
+	ValueAssigned,
+	MoveAssigned,
+};
+
+class DefaultConstructible
+{
+public:
+	DefaultConstructible() noexcept
+		: m_value{42}
+		, m_method{Method::DefaultConstructed}
+	{
+	}
+
+	explicit DefaultConstructible(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	DefaultConstructible(const DefaultConstructible& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::CopyConstructed}
+	{
+	}
+
+	DefaultConstructible& operator=(const DefaultConstructible& rhs) noexcept
+	{
+		m_value = rhs.m_value;
+		m_method = Method::CopyAssigned;
+		return *this;
+	}
+
+	DefaultConstructible(DefaultConstructible&& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::MoveConstructed}
+	{
+		rhs.m_method = Method::MovedFrom;
+	}
+
+	DefaultConstructible& operator=(DefaultConstructible&& rhs) noexcept
+	{
+		m_value = rhs.m_value;
+		m_method = Method::MoveAssigned;
+		rhs.m_method = Method::MovedFrom;
+		return *this;
+	}
+
+	int m_value;
+	Method m_method;
+};
+
+class ExplicitConstructible
+{
+public:
+	explicit ExplicitConstructible(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	ExplicitConstructible(const ExplicitConstructible& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::CopyConstructed}
+	{
+	}
+
+	ExplicitConstructible& operator=(const ExplicitConstructible& rhs) noexcept
+	{
+		m_value = rhs.m_value;
+		m_method = Method::CopyAssigned;
+		return *this;
+	}
+
+	ExplicitConstructible(ExplicitConstructible&& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::MoveConstructed}
+	{
+		rhs.m_method = Method::MovedFrom;
+	}
+
+	ExplicitConstructible& operator=(ExplicitConstructible&& rhs) noexcept
+	{
+		m_value = rhs.m_value;
+		m_method = Method::MoveAssigned;
+		rhs.m_method = Method::MovedFrom;
+		return *this;
+	}
+
+	int m_value;
+	Method m_method;
+};
+
+class CopyableOnly
+{
+public:
+	CopyableOnly() noexcept
+		: m_value{42}
+		, m_method{Method::DefaultConstructed}
+	{
+	}
+
+	explicit CopyableOnly(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	CopyableOnly(const CopyableOnly& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::CopyConstructed}
+	{
+	}
+
+	CopyableOnly& operator=(const CopyableOnly& rhs) noexcept
+	{
+		m_value = rhs.m_value;
+		m_method = Method::CopyAssigned;
+		return *this;
+	}
+
+	CopyableOnly(CopyableOnly&&) = delete;
+	CopyableOnly& operator=(CopyableOnly&&) = delete;
+
+	int m_value;
+	Method m_method;
+};
+
+class MoveableOnly
+{
+public:
+	MoveableOnly() noexcept
+		: m_value{42}
+		, m_method{Method::DefaultConstructed}
+	{
+	}
+
+	explicit MoveableOnly(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	MoveableOnly(const MoveableOnly&) = delete;
+	MoveableOnly& operator=(const MoveableOnly&) = delete;
+
+	MoveableOnly(MoveableOnly&& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::MoveConstructed}
+	{
+		rhs.m_method = Method::MovedFrom;
+	}
+
+	MoveableOnly& operator=(MoveableOnly&& rhs) noexcept
+	{
+		m_value = rhs.m_value;
+		m_method = Method::MoveAssigned;
+		rhs.m_method = Method::MovedFrom;
+		return *this;
+	}
+
+	int m_value;
+	Method m_method;
+};
+
+class NonCopyableNonMovable
+{
+public:
+	NonCopyableNonMovable() noexcept
+		: m_value{42}
+		, m_method{Method::DefaultConstructed}
+	{
+	}
+
+	explicit NonCopyableNonMovable(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	NonCopyableNonMovable(const NonCopyableNonMovable&) = delete;
+	NonCopyableNonMovable& operator=(const NonCopyableNonMovable&) = delete;
+	NonCopyableNonMovable(NonCopyableNonMovable&&) = delete;
+	NonCopyableNonMovable& operator=(NonCopyableNonMovable&&) = delete;
+
+	int m_value;
+	Method m_method;
+};
+
+class CopyConstructibleOnly
+{
+public:
+	CopyConstructibleOnly() noexcept
+		: m_value{42}
+		, m_method{Method::DefaultConstructed}
+	{
+	}
+
+	explicit CopyConstructibleOnly(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	CopyConstructibleOnly(const CopyConstructibleOnly& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::CopyConstructed}
+	{
+	}
+
+	CopyConstructibleOnly& operator=(const CopyConstructibleOnly&) = delete;
+	CopyConstructibleOnly(CopyConstructibleOnly&&) = delete;
+	CopyConstructibleOnly& operator=(CopyConstructibleOnly&&) = delete;
+
+	int m_value;
+	Method m_method;
+};
+
+class MoveConstructibleOnly
+{
+public:
+	MoveConstructibleOnly() noexcept
+		: m_value{42}
+		, m_method{Method::DefaultConstructed}
+	{
+	}
+
+	explicit MoveConstructibleOnly(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	MoveConstructibleOnly(const MoveConstructibleOnly&) = delete;
+	MoveConstructibleOnly& operator=(const MoveConstructibleOnly&) = delete;
+
+	MoveConstructibleOnly(MoveConstructibleOnly&& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::MoveConstructed}
+	{
+		rhs.m_method = Method::MovedFrom;
+	}
+
+	MoveConstructibleOnly& operator=(MoveConstructibleOnly&&) = delete;
+
+	int m_value;
+	Method m_method;
+};
+
+class ThrowingMoveAssign
+{
+public:
+	ThrowingMoveAssign() noexcept
+		: m_value{42}
+		, m_method{Method::DefaultConstructed}
+	{
+	}
+
+	explicit ThrowingMoveAssign(int value) noexcept
+		: m_value{value}
+		, m_method{Method::ValueConstructed}
+	{
+	}
+
+	ThrowingMoveAssign(const ThrowingMoveAssign&) = delete;
+	ThrowingMoveAssign& operator=(const ThrowingMoveAssign&) = delete;
+
+	ThrowingMoveAssign(ThrowingMoveAssign&& rhs) noexcept
+		: m_value{rhs.m_value}
+		, m_method{Method::MoveConstructed}
+	{
+		rhs.m_method = Method::MovedFrom;
+	}
+
+	ThrowingMoveAssign& operator=(ThrowingMoveAssign&& rhs) noexcept(false)
+	{
+		m_value = rhs.m_value;
+		m_method = Method::MoveAssigned;
+		rhs.m_method = Method::MovedFrom;
+		return *this;
+	}
+
+	int m_value;
+	Method m_method;
+};
+
+int allocations = 0;
+int deallocations = 0;
+int copied = 0;
+int moved = 0;
+
+class TrackedElement
+{
+public:
+	TrackedElement() noexcept
+		: m_value{0}
+	{
+		++allocations;
+	}
+
+	explicit TrackedElement(int value) noexcept
+		: m_value{value}
+	{
+		++allocations;
+	}
+
+	TrackedElement(const TrackedElement& rhs) noexcept
+		: m_value{rhs.m_value}
+	{
+		++copied;
+	}
+
+	TrackedElement& operator=(const TrackedElement&) noexcept = default;
+
+	TrackedElement(TrackedElement&& rhs) noexcept
+		: m_value{rhs.m_value}
+	{
+		++moved;
+	}
+
+	TrackedElement& operator=(TrackedElement&&) noexcept = default;
+
+	~TrackedElement() noexcept
+	{
+		++deallocations;
+	}
+
+	// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+	int m_value;
+};
+
+class TrackedElementNoDefault
+{
+public:
+	explicit TrackedElementNoDefault(int value) noexcept
+		: m_value{value}
+	{
+		++allocations;
+	}
+
+	TrackedElementNoDefault(const TrackedElementNoDefault& rhs) noexcept
+		: m_value{rhs.m_value}
+	{
+		++copied;
+	}
+
+	TrackedElementNoDefault& operator=(const TrackedElementNoDefault&) noexcept = default;
+
+	TrackedElementNoDefault(TrackedElementNoDefault&& rhs) noexcept
+		: m_value{rhs.m_value}
+	{
+		++moved;
+	}
+
+	TrackedElementNoDefault& operator=(TrackedElementNoDefault&&) noexcept = default;
+
+	~TrackedElementNoDefault() noexcept
+	{
+		++deallocations;
+	}
+
+	// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+	int m_value;
+};
+
+class NonCopyableTrackedElement
+{
+public:
+	explicit NonCopyableTrackedElement(int value) noexcept
+		: m_value{value}
+	{
+		++allocations;
+	}
+
+	NonCopyableTrackedElement(const NonCopyableTrackedElement&) = delete;
+	NonCopyableTrackedElement& operator=(const NonCopyableTrackedElement&) = delete;
+	NonCopyableTrackedElement(NonCopyableTrackedElement&&) noexcept = default;
+	NonCopyableTrackedElement& operator=(NonCopyableTrackedElement&&) noexcept = default;
+
+	~NonCopyableTrackedElement() noexcept
+	{
+		++deallocations;
+	}
+
+	// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+	int m_value;
+};
+
+template <typename T>
+using TestQueue = QueueSpsc<T, 2>;
+
+template <typename Q, typename T>
+concept ConstPushable = requires(Q& queue, const T& value) { queue.try_push(value); };
+
+template <typename Q, typename T>
+concept RvaluePushable = requires(Q& queue, T&& value) { queue.try_push(std::move(value)); };
+
+template <typename Q>
+concept DefaultEmplaceable = requires(Q& queue) { queue.try_emplace(); };
+
+template <typename Q>
+concept IntEmplaceable = requires(Q& queue) { queue.try_emplace(42); };
+
+template <typename Q>
+concept MaybePopable = requires(Q& queue) { queue.pop(); };
+
+template <typename Q, typename T>
+concept OutputPopable = requires(Q& queue, T& value) { queue.try_pop(value); };
+
+struct ThrowingDestructor
+{
+	~ThrowingDestructor() noexcept(false) {}
+};
+
+template <typename T>
+concept ValidQueue = requires { typename QueueSpsc<T, 2>; };
+
+}  // namespace
+
 SCENARIO("QueueSpsc: type traits")
 {
-	constexpr std::size_t capacity = 2;
-	using T = QueueSpsc<uint8_t, capacity>;
+	using IntQueue = TestQueue<int>;
+	static_assert(std::is_default_constructible_v<IntQueue>);
+	static_assert(std::is_nothrow_default_constructible_v<IntQueue>);
+	static_assert(std::is_nothrow_destructible_v<IntQueue>);
+	static_assert(!std::is_copy_constructible_v<IntQueue>);
+	static_assert(!std::is_copy_assignable_v<IntQueue>);
+	static_assert(!std::is_move_constructible_v<IntQueue>);
+	static_assert(!std::is_move_assignable_v<IntQueue>);
 
-	static_assert(std::is_constructible_v<T>);
-	static_assert(std::is_nothrow_constructible_v<T>);
+	static_assert(noexcept(std::declval<IntQueue&>().try_push(1)));
+	static_assert(noexcept(std::declval<IntQueue&>().try_emplace(1)));
+	static_assert(noexcept(std::declval<IntQueue&>().pop()));
+	static_assert(noexcept(std::declval<IntQueue&>().try_pop(std::declval<int&>())));
+	static_assert(noexcept(std::declval<IntQueue&>().clear()));
 
-	static_assert(std::is_default_constructible_v<T>);
-	static_assert(std::is_nothrow_default_constructible_v<T>);
+	static_assert(ValidQueue<int>);
+	static_assert(!ValidQueue<ThrowingDestructor>);
 
-	static_assert(!std::is_copy_constructible_v<T>);
-	static_assert(!std::is_copy_assignable_v<T>);
+	static_assert(ConstPushable<TestQueue<DefaultConstructible>, DefaultConstructible>);
+	static_assert(RvaluePushable<TestQueue<DefaultConstructible>, DefaultConstructible>);
+	static_assert(DefaultEmplaceable<TestQueue<DefaultConstructible>>);
+	static_assert(IntEmplaceable<TestQueue<DefaultConstructible>>);
+	static_assert(MaybePopable<TestQueue<DefaultConstructible>>);
+	static_assert(OutputPopable<TestQueue<DefaultConstructible>, DefaultConstructible>);
 
-	static_assert(!std::is_move_constructible_v<T>);
-	static_assert(!std::is_nothrow_move_constructible_v<T>);
+	static_assert(ConstPushable<TestQueue<ExplicitConstructible>, ExplicitConstructible>);
+	static_assert(RvaluePushable<TestQueue<ExplicitConstructible>, ExplicitConstructible>);
+	static_assert(!DefaultEmplaceable<TestQueue<ExplicitConstructible>>);
+	static_assert(IntEmplaceable<TestQueue<ExplicitConstructible>>);
+	static_assert(MaybePopable<TestQueue<ExplicitConstructible>>);
+	static_assert(OutputPopable<TestQueue<ExplicitConstructible>, ExplicitConstructible>);
 
-	static_assert(!std::is_move_assignable_v<T>);
-	static_assert(!std::is_nothrow_move_assignable_v<T>);
+	static_assert(ConstPushable<TestQueue<CopyableOnly>, CopyableOnly>);
+	// Rvalues can still use the const-reference overload for copy-only types.
+	static_assert(RvaluePushable<TestQueue<CopyableOnly>, CopyableOnly>);
+	static_assert(DefaultEmplaceable<TestQueue<CopyableOnly>>);
+	static_assert(IntEmplaceable<TestQueue<CopyableOnly>>);
+	static_assert(!MaybePopable<TestQueue<CopyableOnly>>);
+	static_assert(!OutputPopable<TestQueue<CopyableOnly>, CopyableOnly>);
 
-	struct CopyConstructionOnly
-	{
-		CopyConstructionOnly() = default;
-		CopyConstructionOnly(const CopyConstructionOnly&) noexcept = default;
-		CopyConstructionOnly& operator=(const CopyConstructionOnly&) = delete;
-		CopyConstructionOnly(CopyConstructionOnly&&) = delete;
-		CopyConstructionOnly& operator=(CopyConstructionOnly&&) = delete;
-	};
-	static_assert(std::is_nothrow_copy_constructible_v<CopyConstructionOnly>);
-	static_assert(!std::is_nothrow_copy_assignable_v<CopyConstructionOnly>);
-	static_assert(!std::is_nothrow_move_constructible_v<CopyConstructionOnly>);
-	static_assert(!std::is_nothrow_move_assignable_v<CopyConstructionOnly>);
+	static_assert(!ConstPushable<TestQueue<MoveableOnly>, MoveableOnly>);
+	static_assert(RvaluePushable<TestQueue<MoveableOnly>, MoveableOnly>);
+	static_assert(DefaultEmplaceable<TestQueue<MoveableOnly>>);
+	static_assert(IntEmplaceable<TestQueue<MoveableOnly>>);
+	static_assert(MaybePopable<TestQueue<MoveableOnly>>);
+	static_assert(OutputPopable<TestQueue<MoveableOnly>, MoveableOnly>);
 
-	using CopyQueue = QueueSpsc<CopyConstructionOnly, capacity>;
-	static_assert(requires(CopyQueue& q, const CopyConstructionOnly& value) { q.try_push(value); });
+	static_assert(!ConstPushable<TestQueue<NonCopyableNonMovable>, NonCopyableNonMovable>);
+	static_assert(!RvaluePushable<TestQueue<NonCopyableNonMovable>, NonCopyableNonMovable>);
+	static_assert(DefaultEmplaceable<TestQueue<NonCopyableNonMovable>>);
+	static_assert(IntEmplaceable<TestQueue<NonCopyableNonMovable>>);
+	static_assert(!MaybePopable<TestQueue<NonCopyableNonMovable>>);
+	static_assert(!OutputPopable<TestQueue<NonCopyableNonMovable>, NonCopyableNonMovable>);
 
-	struct MoveConstructionOnly
-	{
-		MoveConstructionOnly() = default;
-		MoveConstructionOnly(const MoveConstructionOnly&) = delete;
-		MoveConstructionOnly& operator=(const MoveConstructionOnly&) = delete;
-		MoveConstructionOnly(MoveConstructionOnly&&) noexcept = default;
-		MoveConstructionOnly& operator=(MoveConstructionOnly&&) = delete;
-	};
-	static_assert(std::is_nothrow_move_constructible_v<MoveConstructionOnly>);
-	static_assert(!std::is_nothrow_move_assignable_v<MoveConstructionOnly>);
+	static_assert(ConstPushable<TestQueue<CopyConstructibleOnly>, CopyConstructibleOnly>);
+	static_assert(RvaluePushable<TestQueue<CopyConstructibleOnly>, CopyConstructibleOnly>);
+	static_assert(DefaultEmplaceable<TestQueue<CopyConstructibleOnly>>);
+	static_assert(IntEmplaceable<TestQueue<CopyConstructibleOnly>>);
+	static_assert(!MaybePopable<TestQueue<CopyConstructibleOnly>>);
+	static_assert(!OutputPopable<TestQueue<CopyConstructibleOnly>, CopyConstructibleOnly>);
 
-	using MoveQueue = QueueSpsc<MoveConstructionOnly, capacity>;
-	static_assert(requires(MoveQueue& q, MoveConstructionOnly&& value) { q.try_push(std::move(value)); });
-	static_assert(requires(MoveQueue& q) { q.try_emplace(); });
+	static_assert(!ConstPushable<TestQueue<MoveConstructibleOnly>, MoveConstructibleOnly>);
+	static_assert(RvaluePushable<TestQueue<MoveConstructibleOnly>, MoveConstructibleOnly>);
+	static_assert(DefaultEmplaceable<TestQueue<MoveConstructibleOnly>>);
+	static_assert(IntEmplaceable<TestQueue<MoveConstructibleOnly>>);
+	static_assert(MaybePopable<TestQueue<MoveConstructibleOnly>>);
+	static_assert(!OutputPopable<TestQueue<MoveConstructibleOnly>, MoveConstructibleOnly>);
 
-	struct ThrowingMoveAssign
-	{
-		ThrowingMoveAssign() = default;
-		ThrowingMoveAssign(const ThrowingMoveAssign&) = delete;
-		ThrowingMoveAssign& operator=(const ThrowingMoveAssign&) = delete;
-		ThrowingMoveAssign(ThrowingMoveAssign&&) noexcept = default;
-		ThrowingMoveAssign& operator=(ThrowingMoveAssign&&) noexcept(false)
-		{
-			return *this;
-		}
-	};
-	static_assert(std::is_nothrow_move_constructible_v<ThrowingMoveAssign>);
-	static_assert(!std::is_nothrow_move_assignable_v<ThrowingMoveAssign>);
-
-	using ThrowingAssignQueue = QueueSpsc<ThrowingMoveAssign, capacity>;
-	static_assert(requires(ThrowingAssignQueue& q, ThrowingMoveAssign&& value) { q.try_push(std::move(value)); });
+	static_assert(!ConstPushable<TestQueue<ThrowingMoveAssign>, ThrowingMoveAssign>);
+	static_assert(RvaluePushable<TestQueue<ThrowingMoveAssign>, ThrowingMoveAssign>);
+	static_assert(DefaultEmplaceable<TestQueue<ThrowingMoveAssign>>);
+	static_assert(IntEmplaceable<TestQueue<ThrowingMoveAssign>>);
+	static_assert(MaybePopable<TestQueue<ThrowingMoveAssign>>);
+	static_assert(!OutputPopable<TestQueue<ThrowingMoveAssign>, ThrowingMoveAssign>);
 }
 
-SCENARIO("QueueSpsc: initialization")
+SCENARIO("QueueSpsc: constructors")
 {
-	WHEN("constructing a queue")
+	GIVEN("a default-constructed queue")
 	{
-		constexpr std::size_t capacity = 6;
-		QueueSpsc<uint8_t, capacity> dut{};
+		QueueSpsc<uint8_t, 6> dut{};
 
-		THEN("capacity matches the fixed size")
+		WHEN("the queue is created")
 		{
-			REQUIRE(dut.capacity() == capacity);
-		}
-		THEN("queue is empty")
-		{
-			REQUIRE(dut.empty());
-			REQUIRE_FALSE(dut.full());
-		}
-
-		THEN("pop fails")
-		{
-			uint8_t value = 0;
-			REQUIRE_FALSE(dut.try_pop(value));
+			THEN("it is empty")
+			{
+				REQUIRE(dut.empty());
+			}
 		}
 	}
 }
 
-SCENARIO("QueueSpsc: pop returns a Maybe")
-{
-	QueueSpsc<int, 3> dut{};
-
-	REQUIRE_FALSE(dut.pop().has_value());
-
-	REQUIRE(dut.try_push(1));
-	REQUIRE(dut.try_push(2));
-
-	auto first = dut.pop();
-	REQUIRE(first.has_value());
-	REQUIRE(first.value_or(0) == 1);
-
-	auto second = dut.pop();
-	REQUIRE(second.has_value());
-	REQUIRE(second.value_or(0) == 2);
-
-	REQUIRE_FALSE(dut.pop().has_value());
-	REQUIRE(dut.empty());
-}
-
-SCENARIO("QueueSpsc: pop supports move-constructible-only types")
-{
-	struct MoveOnly
-	{
-		explicit MoveOnly(int value) noexcept
-			: m_value{value}
-		{
-		}
-
-		MoveOnly(const MoveOnly&) = delete;
-		MoveOnly& operator=(const MoveOnly&) = delete;
-		MoveOnly(MoveOnly&&) noexcept = default;
-		MoveOnly& operator=(MoveOnly&&) = delete;
-
-		[[nodiscard]] int value() const noexcept
-		{
-			return m_value;
-		}
-
-	private:
-		int m_value;
-	};
-
-	static_assert(!std::is_copy_constructible_v<MoveOnly>);
-	static_assert(!std::is_move_assignable_v<MoveOnly>);
-	static_assert(std::is_nothrow_move_constructible_v<MoveOnly>);
-
-	QueueSpsc<MoveOnly, 2> dut{};
-	REQUIRE(dut.try_emplace(42));
-
-	const auto result = dut.pop();
-	REQUIRE(result.has_value());
-	REQUIRE(result.match([](const MoveOnly& value) { return value.value(); }, [](std::nullopt_t) { return -1; }) == 42);
-	REQUIRE(dut.empty());
-}
-
-SCENARIO("QueueSpsc: push/pop")
+SCENARIO("QueueSpsc: observers")
 {
 	GIVEN("an empty queue")
+	{
+		QueueSpsc<uint8_t, 6> dut{};
+
+		WHEN("inspecting the initial state")
+		{
+			THEN("capacity matches the fixed size")
+			{
+				REQUIRE(dut.capacity() == 6);
+			}
+
+			THEN("the queue is empty and not full")
+			{
+				REQUIRE(dut.empty());
+				REQUIRE_FALSE(dut.full());
+			}
+		}
+	}
+}
+
+SCENARIO("QueueSpsc: modifiers")
+{
+	GIVEN("an empty queue for empty pop")
+	{
+		QueueSpsc<uint8_t, 6> dut{};
+
+		WHEN("popping an empty queue")
+		{
+			THEN("both pop forms fail")
+			{
+				uint8_t value = 0;
+				REQUIRE_FALSE(dut.try_pop(value));
+				REQUIRE_FALSE(dut.pop().has_value());
+			}
+		}
+	}
+
+	GIVEN("an empty queue for Maybe pop")
+	{
+		QueueSpsc<int, 3> dut{};
+
+		WHEN("popping an empty queue")
+		{
+			THEN("an empty Maybe is returned")
+			{
+				REQUIRE_FALSE(dut.pop().has_value());
+			}
+		}
+
+		WHEN("popping queued values")
+		{
+			REQUIRE(dut.try_push(1));
+			REQUIRE(dut.try_push(2));
+
+			THEN("values are returned in FIFO order")
+			{
+				auto first = dut.pop();
+				REQUIRE(first.has_value());
+				REQUIRE(first.value_or(0) == 1);
+
+				auto second = dut.pop();
+				REQUIRE(second.has_value());
+				REQUIRE(second.value_or(0) == 2);
+
+				REQUIRE_FALSE(dut.pop().has_value());
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+	GIVEN("a queue containing a move-constructible-only element")
+	{
+		QueueSpsc<MoveConstructibleOnly, 2> dut{};
+		REQUIRE(dut.try_emplace(42));
+
+		WHEN("popping the element")
+		{
+			THEN("the Maybe contains the moved value")
+			{
+				const auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(result.match(
+					[](const MoveConstructibleOnly& value) {
+						return value.m_value == 42 && value.m_method == Method::MoveConstructed;
+					},
+					[](std::nullopt_t) { return false; }));
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+	GIVEN("an empty queue for push and pop")
 	{
 		constexpr std::size_t capacity = 7;
 		QueueSpsc<std::size_t, capacity> dut{};
 
 		WHEN("pushing a single element")
 		{
-			REQUIRE(dut.empty());
 			REQUIRE(dut.try_push(1));
 
-			THEN("queue is not empty, nor full")
+			THEN("the queue is not empty, nor full")
 			{
 				REQUIRE_FALSE(dut.empty());
 				REQUIRE_FALSE(dut.full());
@@ -199,13 +658,13 @@ SCENARIO("QueueSpsc: push/pop")
 				REQUIRE_FALSE(dut.try_push(0));
 			}
 
-			THEN("queue full and not not empty")
+			THEN("the queue is full and not empty")
 			{
 				REQUIRE(dut.full());
 				REQUIRE_FALSE(dut.empty());
 			}
 
-			THEN("queue contains the expected sequence")
+			THEN("the queue contains the expected sequence")
 			{
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
@@ -216,7 +675,7 @@ SCENARIO("QueueSpsc: push/pop")
 		}
 	}
 
-	GIVEN("a full queue")
+	GIVEN("a full queue for push and pop")
 	{
 		constexpr std::size_t capacity = 6;
 		QueueSpsc<std::size_t, capacity> dut{};
@@ -239,7 +698,6 @@ SCENARIO("QueueSpsc: push/pop")
 			std::size_t value = 0;
 			REQUIRE(dut.try_pop(value));
 			REQUIRE(value == 1);
-
 			REQUIRE_FALSE(dut.full());
 			REQUIRE_FALSE(dut.empty());
 
@@ -264,18 +722,14 @@ SCENARIO("QueueSpsc: push/pop")
 				REQUIRE_FALSE(dut.full());
 			}
 
-			THEN("queue is empty")
+			THEN("the queue is empty")
 			{
 				REQUIRE(dut.empty());
 				REQUIRE_FALSE(dut.try_pop(value));
 			}
 		}
 	}
-}
-
-SCENARIO("QueueSpsc: emplace")
-{
-	GIVEN("an empty queue")
+	GIVEN("an empty queue for emplace")
 	{
 		constexpr std::size_t capacity = 3;
 		QueueSpsc<std::size_t, capacity> dut{};
@@ -284,7 +738,7 @@ SCENARIO("QueueSpsc: emplace")
 		{
 			REQUIRE(dut.try_emplace(1U));
 
-			THEN("queue is not empty, nor full")
+			THEN("the queue is not empty, nor full")
 			{
 				REQUIRE_FALSE(dut.empty());
 				REQUIRE_FALSE(dut.full());
@@ -300,16 +754,16 @@ SCENARIO("QueueSpsc: emplace")
 
 			THEN("no new data can be queued")
 			{
-				REQUIRE_FALSE(dut.try_push(0));
+				REQUIRE_FALSE(dut.try_emplace(0U));
 			}
 
-			THEN("queue full and not not empty")
+			THEN("the queue is full and not empty")
 			{
 				REQUIRE(dut.full());
 				REQUIRE_FALSE(dut.empty());
 			}
 
-			THEN("queue contains the expected sequence")
+			THEN("the queue contains the expected sequence")
 			{
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
@@ -320,7 +774,7 @@ SCENARIO("QueueSpsc: emplace")
 		}
 	}
 
-	GIVEN("a full queue")
+	GIVEN("a full queue for emplace")
 	{
 		constexpr std::size_t capacity = 6;
 		QueueSpsc<std::size_t, capacity> dut{};
@@ -343,11 +797,10 @@ SCENARIO("QueueSpsc: emplace")
 			std::size_t value = 0;
 			REQUIRE(dut.try_pop(value));
 			REQUIRE(value == 1);
-
 			REQUIRE_FALSE(dut.full());
 			REQUIRE_FALSE(dut.empty());
 
-			THEN("new data can be pushed to the queue")
+			THEN("new data can be emplaced into the queue")
 			{
 				REQUIRE(dut.try_emplace(dut.capacity()));
 				REQUIRE(dut.full());
@@ -355,73 +808,21 @@ SCENARIO("QueueSpsc: emplace")
 			}
 		}
 	}
-}
-
-int allocations = 0;
-int deallocations = 0;
-int copied = 0;
-int moved = 0;
-
-SCENARIO("QueueSpsc: store objects")
-{
-	allocations = 0;
-	deallocations = 0;
-	copied = 0;
-	moved = 0;
-
-	class Element
+	GIVEN("an empty queue with tracked elements")
 	{
-	public:
-		Element() noexcept
-			: m_value{0}
-		{
-			allocations++;
-		}
+		allocations = 0;
+		deallocations = 0;
+		copied = 0;
+		moved = 0;
 
-		explicit Element(int value) noexcept
-			: m_value{value}
-		{
-			allocations++;
-		}
-
-		~Element() noexcept
-		{
-			deallocations++;
-		}
-
-		Element(const Element& obj) noexcept
-			: m_value{obj.m_value}
-		{
-			copied++;
-		}
-
-		Element& operator=(const Element& other) noexcept = default;
-
-		Element(Element&& obj) noexcept
-			: m_value{obj.m_value}
-		{
-			moved++;
-		}
-
-		Element& operator=(Element&& other) noexcept = default;
-
-		// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
-		int m_value;
-	};
-	static_assert(std::is_default_constructible_v<Element>);
-	static_assert(std::is_copy_constructible_v<Element>);
-	static_assert(std::is_move_constructible_v<Element>);
-
-	GIVEN("an empty queue")
-	{
 		constexpr std::size_t capacity = 6;
-		QueueSpsc<Element, capacity> dut{};
+		QueueSpsc<TrackedElement, capacity> dut{};
 
 		WHEN("pushing data to the queue")
 		{
-			REQUIRE(dut.try_push(Element{2}));
-			REQUIRE(dut.try_push(Element{}));
-			REQUIRE(dut.try_push(Element{4}));
+			REQUIRE(dut.try_push(TrackedElement{2}));
+			REQUIRE(dut.try_push(TrackedElement{}));
+			REQUIRE(dut.try_push(TrackedElement{4}));
 
 			THEN("number of allocations match calls to push")
 			{
@@ -466,7 +867,7 @@ SCENARIO("QueueSpsc: store objects")
 			WHEN("calling pop")
 			{
 				{
-					auto value = Element{0};
+					auto value = TrackedElement{0};
 					REQUIRE(dut.try_pop(value));
 					REQUIRE(value.m_value == 6);
 				}
@@ -481,61 +882,20 @@ SCENARIO("QueueSpsc: store objects")
 			}
 		}
 	}
-}
-
-SCENARIO("QueueSpsc: store objects without default constructors")
-{
-	allocations = 0;
-	deallocations = 0;
-	copied = 0;
-	moved = 0;
-
-	class Element
+	GIVEN("an empty queue with tracked elements without default constructors")
 	{
-	public:
-		explicit Element(int value) noexcept
-			: m_value{value}
-		{
-			allocations++;
-		}
+		allocations = 0;
+		deallocations = 0;
+		copied = 0;
+		moved = 0;
 
-		~Element() noexcept
-		{
-			deallocations++;
-		}
-
-		Element(const Element& obj) noexcept
-			: m_value{obj.m_value}
-		{
-			copied++;
-		}
-
-		Element& operator=(const Element& other) noexcept = default;
-
-		Element(Element&& obj) noexcept
-			: m_value{obj.m_value}
-		{
-			moved++;
-		}
-
-		Element& operator=(Element&& other) noexcept = default;
-
-		// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
-		int m_value;
-	};
-	static_assert(!std::is_default_constructible_v<Element>);
-	static_assert(std::is_copy_constructible_v<Element>);
-	static_assert(std::is_move_constructible_v<Element>);
-
-	GIVEN("an empty queue")
-	{
 		constexpr std::size_t capacity = 6;
-		QueueSpsc<Element, capacity> dut{};
+		QueueSpsc<TrackedElementNoDefault, capacity> dut{};
 
 		WHEN("pushing data to the queue")
 		{
-			REQUIRE(dut.try_push(Element{2}));
-			REQUIRE(dut.try_push(Element{4}));
+			REQUIRE(dut.try_push(TrackedElementNoDefault{2}));
+			REQUIRE(dut.try_push(TrackedElementNoDefault{4}));
 
 			THEN("number of allocations match calls to push")
 			{
@@ -580,7 +940,7 @@ SCENARIO("QueueSpsc: store objects without default constructors")
 			WHEN("calling pop")
 			{
 				{
-					auto value = Element{0};
+					auto value = TrackedElementNoDefault{0};
 					REQUIRE(dut.try_pop(value));
 					REQUIRE(value.m_value == 6);
 				}
@@ -595,113 +955,91 @@ SCENARIO("QueueSpsc: store objects without default constructors")
 			}
 		}
 	}
-}
-
-SCENARIO("QueueSpsc: clear resets trivially destructible types for reuse")
-{
-	QueueSpsc<int, 3> dut{};
-
-	REQUIRE(dut.try_push(1));
-	REQUIRE(dut.try_push(2));
-	REQUIRE(dut.try_push(3));
-	REQUIRE(dut.full());
-
-	dut.clear();
-	REQUIRE(dut.empty());
-	REQUIRE_FALSE(dut.full());
-
-	REQUIRE(dut.try_push(4));
-	REQUIRE(dut.try_push(5));
-
-	int value = 0;
-	REQUIRE(dut.try_pop(value));
-	REQUIRE(value == 4);
-	REQUIRE(dut.try_pop(value));
-	REQUIRE(value == 5);
-	REQUIRE(dut.empty());
-}
-
-SCENARIO("QueueSpsc: clear calls the destructor for non-trivially destructible types")
-{
-	allocations = 0;
-	deallocations = 0;
-
-	class Element
+	GIVEN("a full queue of trivial values")
 	{
-	public:
-		explicit Element(int value) noexcept
-			: m_value{value}
+		QueueSpsc<int, 3> dut{};
+		REQUIRE(dut.try_push(1));
+		REQUIRE(dut.try_push(2));
+		REQUIRE(dut.try_push(3));
+		REQUIRE(dut.full());
+
+		WHEN("clearing and reusing the queue")
 		{
-			allocations++;
+			dut.clear();
+
+			THEN("the queue is empty and can be reused")
+			{
+				REQUIRE(dut.empty());
+				REQUIRE_FALSE(dut.full());
+				REQUIRE(dut.try_push(4));
+				REQUIRE(dut.try_push(5));
+
+				int value = 0;
+				REQUIRE(dut.try_pop(value));
+				REQUIRE(value == 4);
+				REQUIRE(dut.try_pop(value));
+				REQUIRE(value == 5);
+				REQUIRE(dut.empty());
+			}
 		}
-
-		~Element() noexcept
-		{
-			deallocations++;
-		}
-
-		Element(const Element&) = delete;
-		Element& operator=(const Element&) = delete;
-		Element(Element&&) noexcept = default;
-		Element& operator=(Element&&) noexcept = default;
-
-		int m_value;
-	};
-
-	{
-		QueueSpsc<Element, 3> dut{};
-		REQUIRE(dut.try_emplace(1));
-		REQUIRE(dut.try_emplace(2));
-		REQUIRE(dut.try_emplace(3));
-
-		auto output = Element{0};
-		REQUIRE(dut.try_pop(output));
-		REQUIRE(output.m_value == 1);
-		REQUIRE(dut.try_emplace(4));
-
-		dut.clear();
-		REQUIRE(dut.empty());
-		REQUIRE(deallocations == 4);
 	}
+	GIVEN("a queue with tracked elements")
+	{
+		allocations = 0;
+		deallocations = 0;
+		copied = 0;
+		moved = 0;
 
-	REQUIRE(allocations == deallocations);
+		WHEN("clearing the queue")
+		{
+			{
+				QueueSpsc<NonCopyableTrackedElement, 3> dut{};
+				REQUIRE(dut.try_emplace(1));
+				REQUIRE(dut.try_emplace(2));
+				REQUIRE(dut.try_emplace(3));
+
+				auto output = NonCopyableTrackedElement{0};
+				REQUIRE(dut.try_pop(output));
+				REQUIRE(output.m_value == 1);
+				REQUIRE(dut.try_emplace(4));
+
+				dut.clear();
+				REQUIRE(dut.empty());
+				REQUIRE(deallocations == 4);
+			}
+
+			THEN("all tracked objects are destroyed")
+			{
+				REQUIRE(allocations == deallocations);
+			}
+		}
+	}
 }
 
-SCENARIO("QueueSpsc: destructor calls the destructor for non-trivially destructible types")
+SCENARIO("QueueSpsc: lifetime")
 {
-	allocations = 0;
-	deallocations = 0;
-
-	class Element
+	GIVEN("a queue with tracked elements")
 	{
-	public:
-		explicit Element(int value) noexcept
-			: m_value{value}
+		allocations = 0;
+		deallocations = 0;
+		copied = 0;
+		moved = 0;
+
+		WHEN("destroying the queue")
 		{
-			allocations++;
+			{
+				QueueSpsc<NonCopyableTrackedElement, 4> dut{};
+				REQUIRE(dut.try_emplace(11));
+				REQUIRE(dut.try_emplace(12));
+				REQUIRE(dut.try_emplace(13));
+				REQUIRE(allocations == 3);
+				REQUIRE(deallocations == 0);
+			}
+
+			THEN("all tracked objects are destroyed")
+			{
+				REQUIRE(allocations == deallocations);
+			}
 		}
-
-		~Element() noexcept
-		{
-			deallocations++;
-		}
-
-		Element(const Element&) = delete;
-		Element& operator=(const Element&) = delete;
-		Element(Element&&) noexcept = default;
-		Element& operator=(Element&&) noexcept = default;
-
-		int m_value;
-	};
-
-	{
-		QueueSpsc<Element, 4> dut{};
-		REQUIRE(dut.try_emplace(11));
-		REQUIRE(dut.try_emplace(12));
-		REQUIRE(dut.try_emplace(13));
-		REQUIRE(allocations == 3);
-		REQUIRE(deallocations == 0);
 	}
-
-	REQUIRE(allocations == deallocations);
 }
