@@ -197,7 +197,7 @@ public:
 		: m_storage(std::nullopt)
 	{
 		if (rhs.has_value()) {
-			if (auto const* val = std::get_if<U>(&rhs.m_storage)) {
+			if (auto* val = std::get_if<U>(&rhs.m_storage)) {
 				m_storage.template emplace<value_type>(std::move(*val));
 				rhs.reset();
 			}
