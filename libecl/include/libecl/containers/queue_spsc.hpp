@@ -212,13 +212,11 @@ public:
 	 */
 	void clear()
 	{
-		if (!std::is_trivially_destructible_v<value_type>) {
-			size_type read_index = m_read;
-			size_type write_index = m_write;
-			while (read_index != write_index) {
-				m_storage[read_index].destroy();
-				read_index = next_index(read_index);
-			}
+		size_type read_index = m_read;
+		size_type write_index = m_write;
+		while (read_index != write_index) {
+			m_storage[read_index].destroy();
+			read_index = next_index(read_index);
 		}
 
 		m_read = 0;

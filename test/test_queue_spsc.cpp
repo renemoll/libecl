@@ -600,6 +600,30 @@ SCENARIO("QueueSpsc: store objects without default constructors")
 	}
 }
 
+SCENARIO("QueueSpsc: clear resets trivially destructible types for reuse")
+{
+	QueueSpsc<int, 3> dut{};
+
+	REQUIRE(dut.push(1));
+	REQUIRE(dut.push(2));
+	REQUIRE(dut.push(3));
+	REQUIRE(dut.full());
+
+	dut.clear();
+	REQUIRE(dut.empty());
+	REQUIRE_FALSE(dut.full());
+
+	REQUIRE(dut.push(4));
+	REQUIRE(dut.push(5));
+
+	int value = 0;
+	REQUIRE(dut.pop(value));
+	REQUIRE(value == 4);
+	REQUIRE(dut.pop(value));
+	REQUIRE(value == 5);
+	REQUIRE(dut.empty());
+}
+
 SCENARIO("QueueSpsc: clear calls the destructor for non-trivially destructible types")
 {
 	allocations = 0;
