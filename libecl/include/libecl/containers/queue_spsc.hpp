@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <new>
 #include <type_traits>
@@ -192,6 +193,28 @@ public:
 
 		const size_type next_read = next_index(read_index);
 		m_read.store(next_read, std::memory_order_release);
+		return true;
+	}
+
+	/*!
+	 * \brief   Tries to consume the first element by invoking \a callback with it.
+	 * \param   callback Callable invoked with a mutable reference to the first element.
+	 * \returns True when an element was consumed, false if the queue is empty.
+	 * \note    The callback must not retain the reference beyond the call. If the callback
+	 *          throws, the element remains queued. The callback may block.
+	 */
+	template <typename F>
+		requires(std::is_invocable_v<F, value_type&>)
+	[[nodiscard]] bool try_consume(F&& callback) noexcept(std::is_nothrow_invocable_v<F, value_type&>)
+	{
+		size_type read_index = 0;
+		if (!try_pop_index(read_index)) {
+			return false;
+		}
+
+		std::invoke(std::forward<F>(callback), *m_storage[read_index].data());
+		m_storage[read_index].destroy();
+		m_read.store(next_index(read_index), std::memory_order_release);
 		return true;
 	}
 

@@ -448,6 +448,16 @@ concept MaybePopable = requires(Q& queue) { queue.pop(); };
 template <typename Q, typename T>
 concept OutputPopable = requires(Q& queue, T& value) { queue.try_pop(value); };
 
+struct NothrowIntConsumer
+{
+	void operator()(int&) noexcept {}
+};
+
+struct ThrowingIntConsumer
+{
+	void operator()(int&) noexcept(false) {}
+};
+
 struct ThrowingDestructor
 {
 	~ThrowingDestructor() noexcept(false) {}
@@ -473,6 +483,8 @@ SCENARIO("QueueSpsc: type traits")
 	static_assert(noexcept(std::declval<IntQueue&>().try_emplace(1)));
 	static_assert(noexcept(std::declval<IntQueue&>().pop()));
 	static_assert(noexcept(std::declval<IntQueue&>().try_pop(std::declval<int&>())));
+	static_assert(noexcept(std::declval<IntQueue&>().try_consume(std::declval<NothrowIntConsumer>())));
+	static_assert(!noexcept(std::declval<IntQueue&>().try_consume(std::declval<ThrowingIntConsumer>())));
 	static_assert(noexcept(std::declval<IntQueue&>().clear()));
 
 	static_assert(ValidQueue<int>);
@@ -584,6 +596,60 @@ SCENARIO("QueueSpsc: modifiers")
 				REQUIRE_FALSE(dut.try_pop(value));
 				REQUIRE(value == 42);
 				REQUIRE_FALSE(dut.pop().has_value());
+			}
+		}
+	}
+
+	GIVEN("an empty queue for callback consumption")
+	{
+		QueueSpsc<int, 2> dut{};
+
+		WHEN("consuming an empty queue")
+		{
+			bool called = false;
+
+			THEN("the callback is not invoked")
+			{
+				REQUIRE_FALSE(dut.try_consume([&](int&) { called = true; }));
+				REQUIRE_FALSE(called);
+			}
+		}
+
+		WHEN("consuming the front element")
+		{
+			REQUIRE(dut.try_push(1));
+			REQUIRE(dut.try_push(2));
+
+			THEN("the callback receives the front and the queue advances")
+			{
+				int initial = 0;
+				int updated = 0;
+				REQUIRE(dut.try_consume([&](int& value) {
+					initial = value;
+					value = 10;
+					updated = value;
+				}));
+				REQUIRE(initial == 1);
+				REQUIRE(updated == 10);
+
+				int value = 0;
+				REQUIRE(dut.try_pop(value));
+				REQUIRE(value == 2);
+				REQUIRE(dut.empty());
+			}
+		}
+
+		WHEN("the callback throws")
+		{
+			REQUIRE(dut.try_push(42));
+
+			THEN("the element remains queued")
+			{
+				REQUIRE_THROWS(dut.try_consume([](int&) { throw 42; }));
+
+				int value = 0;
+				REQUIRE(dut.try_pop(value));
+				REQUIRE(value == 42);
 			}
 		}
 	}
@@ -955,6 +1021,23 @@ SCENARIO("QueueSpsc: modifiers")
 				REQUIRE(state.deallocations == 2);
 				REQUIRE(state.copied == 0);
 				REQUIRE(state.moved == 0);
+			}
+		}
+
+		WHEN("consuming an element with a callback")
+		{
+			REQUIRE(dut.try_emplace(state, 6));
+
+			THEN("the consumed element is destroyed")
+			{
+				bool consumed = false;
+				REQUIRE(dut.try_consume([&](const TrackedElement& value) { consumed = value.m_value == 6; }));
+				REQUIRE(consumed);
+				REQUIRE(state.allocations == 1);
+				REQUIRE(state.deallocations == 1);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 0);
+				REQUIRE(dut.empty());
 			}
 		}
 	}
