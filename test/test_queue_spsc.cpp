@@ -312,92 +312,102 @@ public:
 	Method m_method;
 };
 
-int allocations = 0;
-int deallocations = 0;
-int copied = 0;
-int moved = 0;
+struct TrackingState
+{
+	int allocations = 0;
+	int deallocations = 0;
+	int copied = 0;
+	int moved = 0;
+};
 
 class TrackedElement
 {
 public:
-	TrackedElement() noexcept
-		: m_value{0}
-	{
-		++allocations;
-	}
-
-	explicit TrackedElement(int value) noexcept
+	explicit TrackedElement(TrackingState& state, int value = 0) noexcept
 		: m_value{value}
+		, m_state{&state}
 	{
-		++allocations;
+		++m_state->allocations;
 	}
 
 	TrackedElement(const TrackedElement& rhs) noexcept
 		: m_value{rhs.m_value}
+		, m_state{rhs.m_state}
 	{
-		++copied;
+		++m_state->copied;
 	}
 
 	TrackedElement& operator=(const TrackedElement&) noexcept = default;
 
 	TrackedElement(TrackedElement&& rhs) noexcept
 		: m_value{rhs.m_value}
+		, m_state{rhs.m_state}
 	{
-		++moved;
+		++m_state->moved;
 	}
 
 	TrackedElement& operator=(TrackedElement&&) noexcept = default;
 
 	~TrackedElement() noexcept
 	{
-		++deallocations;
+		++m_state->deallocations;
 	}
 
 	// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
 	int m_value;
+
+private:
+	TrackingState* m_state;
 };
 
 class TrackedElementNoDefault
 {
 public:
-	explicit TrackedElementNoDefault(int value) noexcept
+	TrackedElementNoDefault(TrackingState& state, int value) noexcept
 		: m_value{value}
+		, m_state{&state}
 	{
-		++allocations;
+		++m_state->allocations;
 	}
 
 	TrackedElementNoDefault(const TrackedElementNoDefault& rhs) noexcept
 		: m_value{rhs.m_value}
+		, m_state{rhs.m_state}
 	{
-		++copied;
+		++m_state->copied;
 	}
 
 	TrackedElementNoDefault& operator=(const TrackedElementNoDefault&) noexcept = default;
 
 	TrackedElementNoDefault(TrackedElementNoDefault&& rhs) noexcept
 		: m_value{rhs.m_value}
+		, m_state{rhs.m_state}
 	{
-		++moved;
+		++m_state->moved;
 	}
 
 	TrackedElementNoDefault& operator=(TrackedElementNoDefault&&) noexcept = default;
 
 	~TrackedElementNoDefault() noexcept
 	{
-		++deallocations;
+		++m_state->deallocations;
 	}
 
 	// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
 	int m_value;
+
+private:
+	TrackingState* m_state;
 };
 
 class NonCopyableTrackedElement
 {
 public:
-	explicit NonCopyableTrackedElement(int value) noexcept
+	NonCopyableTrackedElement(TrackingState& state, int value) noexcept
 		: m_value{value}
+		, m_state{&state}
 	{
-		++allocations;
+		++m_state->allocations;
 	}
 
 	NonCopyableTrackedElement(const NonCopyableTrackedElement&) = delete;
@@ -407,11 +417,14 @@ public:
 
 	~NonCopyableTrackedElement() noexcept
 	{
-		++deallocations;
+		++m_state->deallocations;
 	}
 
 	// NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
 	int m_value;
+
+private:
+	TrackingState* m_state;
 };
 
 template <typename T>
@@ -547,13 +560,9 @@ SCENARIO("QueueSpsc: observers")
 
 		WHEN("inspecting the initial state")
 		{
-			THEN("capacity matches the fixed size")
+			THEN("the initial state is valid")
 			{
 				REQUIRE(dut.capacity() == 6);
-			}
-
-			THEN("the queue is empty and not full")
-			{
 				REQUIRE(dut.empty());
 				REQUIRE_FALSE(dut.full());
 			}
@@ -653,23 +662,16 @@ SCENARIO("QueueSpsc: modifiers")
 				REQUIRE_FALSE(dut.empty());
 			}
 
-			THEN("no new data can be queued")
+			THEN("the full queue rejects pushes and preserves FIFO order")
 			{
-				REQUIRE_FALSE(dut.try_push(0));
-			}
+				CHECK(dut.full());
+				CHECK_FALSE(dut.empty());
+				CHECK_FALSE(dut.try_push(0));
 
-			THEN("the queue is full and not empty")
-			{
-				REQUIRE(dut.full());
-				REQUIRE_FALSE(dut.empty());
-			}
-
-			THEN("the queue contains the expected sequence")
-			{
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
 					REQUIRE(dut.try_pop(value));
-					REQUIRE(value == (i + 1));
+					CHECK(value == (i + 1));
 				}
 			}
 		}
@@ -752,23 +754,16 @@ SCENARIO("QueueSpsc: modifiers")
 				REQUIRE_FALSE(dut.empty());
 			}
 
-			THEN("no new data can be queued")
+			THEN("the full queue rejects emplaces and preserves FIFO order")
 			{
-				REQUIRE_FALSE(dut.try_emplace(0U));
-			}
+				CHECK(dut.full());
+				CHECK_FALSE(dut.empty());
+				CHECK_FALSE(dut.try_emplace(0U));
 
-			THEN("the queue is full and not empty")
-			{
-				REQUIRE(dut.full());
-				REQUIRE_FALSE(dut.empty());
-			}
-
-			THEN("the queue contains the expected sequence")
-			{
 				std::size_t value = 0;
 				for (std::size_t i = 0; i < dut.capacity(); ++i) {
 					REQUIRE(dut.try_pop(value));
-					REQUIRE(value == (i + 1));
+					CHECK(value == (i + 1));
 				}
 			}
 		}
@@ -810,148 +805,108 @@ SCENARIO("QueueSpsc: modifiers")
 	}
 	GIVEN("an empty queue with tracked elements")
 	{
-		allocations = 0;
-		deallocations = 0;
-		copied = 0;
-		moved = 0;
+		TrackingState state{};
 
 		constexpr std::size_t capacity = 6;
 		QueueSpsc<TrackedElement, capacity> dut{};
 
 		WHEN("pushing data to the queue")
 		{
-			REQUIRE(dut.try_push(TrackedElement{2}));
-			REQUIRE(dut.try_push(TrackedElement{}));
-			REQUIRE(dut.try_push(TrackedElement{4}));
+			REQUIRE(dut.try_push(TrackedElement{state, 2}));
+			REQUIRE(dut.try_push(TrackedElement{state}));
+			REQUIRE(dut.try_push(TrackedElement{state, 4}));
 
-			THEN("number of allocations match calls to push")
+			THEN("push and clear update lifetime counts")
 			{
-				REQUIRE(allocations == 3);
-				REQUIRE(deallocations == 3);
-				REQUIRE(copied == 0);
-				REQUIRE(moved == 3);
-			}
+				REQUIRE(state.allocations == 3);
+				REQUIRE(state.deallocations == 3);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 3);
 
-			WHEN("calling clear")
-			{
 				dut.clear();
 				REQUIRE(dut.empty());
 
-				THEN("number of deallocations match the number of allocations")
-				{
-					REQUIRE(allocations == 3);
-					REQUIRE(deallocations == (allocations + moved));
-					REQUIRE(copied == 0);
-					REQUIRE(moved == 3);
-				}
+				REQUIRE(state.allocations == 3);
+				REQUIRE(state.deallocations == (state.allocations + state.moved));
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 3);
 			}
 		}
 
-		allocations = 0;
-		deallocations = 0;
-		copied = 0;
-		moved = 0;
-
 		WHEN("creating objects in place")
 		{
-			REQUIRE(dut.try_emplace(6));
+			REQUIRE(dut.try_emplace(state, 6));
 
-			THEN("number of allocations match calls to emplace")
+			THEN("emplace and pop update lifetime counts")
 			{
-				REQUIRE(allocations == 1);
-				REQUIRE(deallocations == 0);
-				REQUIRE(copied == 0);
-				REQUIRE(moved == 0);
-			}
+				REQUIRE(state.allocations == 1);
+				REQUIRE(state.deallocations == 0);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 0);
 
-			WHEN("calling pop")
-			{
 				{
-					auto value = TrackedElement{0};
+					auto value = TrackedElement{state, 0};
 					REQUIRE(dut.try_pop(value));
 					REQUIRE(value.m_value == 6);
 				}
 
-				THEN("number of deallocations match the number of allocations")
-				{
-					REQUIRE(allocations == 2);
-					REQUIRE(deallocations == 2);
-					REQUIRE(copied == 0);
-					REQUIRE(moved == 0);
-				}
+				REQUIRE(state.allocations == 2);
+				REQUIRE(state.deallocations == 2);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 0);
 			}
 		}
 	}
 	GIVEN("an empty queue with tracked elements without default constructors")
 	{
-		allocations = 0;
-		deallocations = 0;
-		copied = 0;
-		moved = 0;
+		TrackingState state{};
 
 		constexpr std::size_t capacity = 6;
 		QueueSpsc<TrackedElementNoDefault, capacity> dut{};
 
 		WHEN("pushing data to the queue")
 		{
-			REQUIRE(dut.try_push(TrackedElementNoDefault{2}));
-			REQUIRE(dut.try_push(TrackedElementNoDefault{4}));
+			REQUIRE(dut.try_push(TrackedElementNoDefault{state, 2}));
+			REQUIRE(dut.try_push(TrackedElementNoDefault{state, 4}));
 
-			THEN("number of allocations match calls to push")
+			THEN("push and clear update lifetime counts")
 			{
-				REQUIRE(allocations == 2);
-				REQUIRE(deallocations == 2);
-				REQUIRE(copied == 0);
-				REQUIRE(moved == 2);
-			}
+				REQUIRE(state.allocations == 2);
+				REQUIRE(state.deallocations == 2);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 2);
 
-			WHEN("calling clear")
-			{
 				dut.clear();
 				REQUIRE(dut.empty());
 
-				THEN("number of deallocations match the number of allocations")
-				{
-					REQUIRE(allocations == 2);
-					REQUIRE(deallocations == (allocations + moved));
-					REQUIRE(copied == 0);
-					REQUIRE(moved == 2);
-				}
+				REQUIRE(state.allocations == 2);
+				REQUIRE(state.deallocations == (state.allocations + state.moved));
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 2);
 			}
 		}
 
-		allocations = 0;
-		deallocations = 0;
-		copied = 0;
-		moved = 0;
-
 		WHEN("creating objects in place")
 		{
-			REQUIRE(dut.try_emplace(6));
+			REQUIRE(dut.try_emplace(state, 6));
 
-			THEN("number of allocations match calls to emplace")
+			THEN("emplace and pop update lifetime counts")
 			{
-				REQUIRE(allocations == 1);
-				REQUIRE(deallocations == 0);
-				REQUIRE(copied == 0);
-				REQUIRE(moved == 0);
-			}
+				REQUIRE(state.allocations == 1);
+				REQUIRE(state.deallocations == 0);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 0);
 
-			WHEN("calling pop")
-			{
 				{
-					auto value = TrackedElementNoDefault{0};
+					auto value = TrackedElementNoDefault{state, 0};
 					REQUIRE(dut.try_pop(value));
 					REQUIRE(value.m_value == 6);
 				}
 
-				THEN("number of deallocations match the number of allocations")
-				{
-					REQUIRE(allocations == 2);
-					REQUIRE(deallocations == 2);
-					REQUIRE(copied == 0);
-					REQUIRE(moved == 0);
-				}
+				REQUIRE(state.allocations == 2);
+				REQUIRE(state.deallocations == 2);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 0);
 			}
 		}
 	}
@@ -985,32 +940,29 @@ SCENARIO("QueueSpsc: modifiers")
 	}
 	GIVEN("a queue with tracked elements")
 	{
-		allocations = 0;
-		deallocations = 0;
-		copied = 0;
-		moved = 0;
+		TrackingState state{};
 
 		WHEN("clearing the queue")
 		{
 			{
 				QueueSpsc<NonCopyableTrackedElement, 3> dut{};
-				REQUIRE(dut.try_emplace(1));
-				REQUIRE(dut.try_emplace(2));
-				REQUIRE(dut.try_emplace(3));
+				REQUIRE(dut.try_emplace(state, 1));
+				REQUIRE(dut.try_emplace(state, 2));
+				REQUIRE(dut.try_emplace(state, 3));
 
-				auto output = NonCopyableTrackedElement{0};
+				auto output = NonCopyableTrackedElement{state, 0};
 				REQUIRE(dut.try_pop(output));
 				REQUIRE(output.m_value == 1);
-				REQUIRE(dut.try_emplace(4));
+				REQUIRE(dut.try_emplace(state, 4));
 
 				dut.clear();
 				REQUIRE(dut.empty());
-				REQUIRE(deallocations == 4);
+				REQUIRE(state.deallocations == 4);
 			}
 
 			THEN("all tracked objects are destroyed")
 			{
-				REQUIRE(allocations == deallocations);
+				REQUIRE(state.allocations == state.deallocations);
 			}
 		}
 	}
@@ -1020,25 +972,22 @@ SCENARIO("QueueSpsc: lifetime")
 {
 	GIVEN("a queue with tracked elements")
 	{
-		allocations = 0;
-		deallocations = 0;
-		copied = 0;
-		moved = 0;
+		TrackingState state{};
 
 		WHEN("destroying the queue")
 		{
 			{
 				QueueSpsc<NonCopyableTrackedElement, 4> dut{};
-				REQUIRE(dut.try_emplace(11));
-				REQUIRE(dut.try_emplace(12));
-				REQUIRE(dut.try_emplace(13));
-				REQUIRE(allocations == 3);
-				REQUIRE(deallocations == 0);
+				REQUIRE(dut.try_emplace(state, 11));
+				REQUIRE(dut.try_emplace(state, 12));
+				REQUIRE(dut.try_emplace(state, 13));
+				REQUIRE(state.allocations == 3);
+				REQUIRE(state.deallocations == 0);
 			}
 
 			THEN("all tracked objects are destroyed")
 			{
-				REQUIRE(allocations == deallocations);
+				REQUIRE(state.allocations == state.deallocations);
 			}
 		}
 	}

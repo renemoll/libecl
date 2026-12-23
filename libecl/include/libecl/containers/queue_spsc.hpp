@@ -32,7 +32,7 @@ namespace libecl::containers {
  *
  * Single Producer, Single Consumer queue with:
  * - Fixed capacity.
- * - Wait-free & lock-free.
+ * - Lock-free, wait-free for trivial types.
  * - Does not overwrite existing data when full.
  */
 template <typename T, std::size_t N>
