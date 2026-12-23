@@ -485,6 +485,10 @@ SCENARIO("QueueSpsc: type traits")
 	static_assert(noexcept(std::declval<IntQueue&>().try_pop(std::declval<int&>())));
 	static_assert(noexcept(std::declval<IntQueue&>().try_consume(std::declval<NothrowIntConsumer>())));
 	static_assert(!noexcept(std::declval<IntQueue&>().try_consume(std::declval<ThrowingIntConsumer>())));
+	static_assert(noexcept(std::declval<TestQueue<CopyableOnly>&>().try_push(std::declval<CopyableOnly&&>())));
+	static_assert(noexcept(std::declval<TestQueue<CopyableOnly>&>().pop()));
+	static_assert(noexcept(std::declval<TestQueue<CopyableOnly>&>().try_pop(std::declval<CopyableOnly&>())));
+	static_assert(noexcept(std::declval<TestQueue<CopyConstructibleOnly>&>().pop()));
 	static_assert(noexcept(std::declval<IntQueue&>().clear()));
 
 	static_assert(ValidQueue<int>);
@@ -505,12 +509,12 @@ SCENARIO("QueueSpsc: type traits")
 	static_assert(OutputPopable<TestQueue<ExplicitConstructible>, ExplicitConstructible>);
 
 	static_assert(ConstPushable<TestQueue<CopyableOnly>, CopyableOnly>);
-	// Rvalues can still use the const-reference overload for copy-only types.
+	// Rvalues use copy construction when move construction is unavailable.
 	static_assert(RvaluePushable<TestQueue<CopyableOnly>, CopyableOnly>);
 	static_assert(DefaultEmplaceable<TestQueue<CopyableOnly>>);
 	static_assert(IntEmplaceable<TestQueue<CopyableOnly>>);
-	static_assert(!MaybePopable<TestQueue<CopyableOnly>>);
-	static_assert(!OutputPopable<TestQueue<CopyableOnly>, CopyableOnly>);
+	static_assert(MaybePopable<TestQueue<CopyableOnly>>);
+	static_assert(OutputPopable<TestQueue<CopyableOnly>, CopyableOnly>);
 
 	static_assert(!ConstPushable<TestQueue<MoveableOnly>, MoveableOnly>);
 	static_assert(RvaluePushable<TestQueue<MoveableOnly>, MoveableOnly>);
@@ -530,7 +534,7 @@ SCENARIO("QueueSpsc: type traits")
 	static_assert(RvaluePushable<TestQueue<CopyConstructibleOnly>, CopyConstructibleOnly>);
 	static_assert(DefaultEmplaceable<TestQueue<CopyConstructibleOnly>>);
 	static_assert(IntEmplaceable<TestQueue<CopyConstructibleOnly>>);
-	static_assert(!MaybePopable<TestQueue<CopyConstructibleOnly>>);
+	static_assert(MaybePopable<TestQueue<CopyConstructibleOnly>>);
 	static_assert(!OutputPopable<TestQueue<CopyConstructibleOnly>, CopyConstructibleOnly>);
 
 	static_assert(!ConstPushable<TestQueue<MoveConstructibleOnly>, MoveConstructibleOnly>);
@@ -706,6 +710,100 @@ SCENARIO("QueueSpsc: modifiers")
 			}
 		}
 	}
+	GIVEN("an empty queue with a copy-only element")
+	{
+		QueueSpsc<CopyableOnly, 2> dut{};
+
+		WHEN("pushing an rvalue")
+		{
+			CopyableOnly source{42};
+			REQUIRE(dut.try_push(std::move(source)));
+
+			THEN("the source is copied")
+			{
+				REQUIRE(source.m_method == Method::ValueConstructed);
+
+				bool copied = false;
+				REQUIRE(dut.try_consume([&](const CopyableOnly& value) {
+					copied = value.m_value == 42 && value.m_method == Method::CopyConstructed;
+				}));
+				REQUIRE(copied);
+				REQUIRE(dut.empty());
+			}
+		}
+
+		WHEN("popping the element")
+		{
+			REQUIRE(dut.try_emplace(42));
+
+			THEN("pop copy-constructs the result")
+			{
+				auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(result.match(
+					[](const CopyableOnly& value) {
+						return value.m_value == 42 && value.m_method == Method::CopyConstructed;
+					},
+					[](std::nullopt_t) { return false; }));
+				REQUIRE(dut.empty());
+			}
+		}
+
+		WHEN("popping into an output object")
+		{
+			REQUIRE(dut.try_emplace(42));
+
+			THEN("try_pop copy-assigns the result")
+			{
+				CopyableOnly output{0};
+				REQUIRE(dut.try_pop(output));
+				REQUIRE(output.m_value == 42);
+				REQUIRE(output.m_method == Method::CopyAssigned);
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+
+	GIVEN("an empty queue with a copy-constructible-only element")
+	{
+		QueueSpsc<CopyConstructibleOnly, 2> dut{};
+
+		WHEN("popping the element")
+		{
+			REQUIRE(dut.try_emplace(42));
+
+			THEN("pop copy-constructs without assignment or move")
+			{
+				auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(result.match(
+					[](const CopyConstructibleOnly& value) {
+						return value.m_value == 42 && value.m_method == Method::CopyConstructed;
+					},
+					[](std::nullopt_t) { return false; }));
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+
+	GIVEN("an empty queue with a move-assignable element")
+	{
+		QueueSpsc<DefaultConstructible, 2> dut{};
+		REQUIRE(dut.try_emplace(42));
+
+		WHEN("popping into an output object")
+		{
+			THEN("try_pop prefers move assignment")
+			{
+				DefaultConstructible output{0};
+				REQUIRE(dut.try_pop(output));
+				REQUIRE(output.m_value == 42);
+				REQUIRE(output.m_method == Method::MoveAssigned);
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+
 	GIVEN("an empty queue with a default-constructible element")
 	{
 		QueueSpsc<DefaultConstructible, 2> dut{};

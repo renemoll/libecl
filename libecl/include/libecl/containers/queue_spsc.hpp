@@ -110,11 +110,11 @@ public:
 
 	/*!
 	 * \brief   Tries to push the given \a value into an empty slot within the queue.
-	 * \param   value The value to store.
+	 * \param   value The value to move or copy into the queue.
 	 * \returns True when \a value is accepted, false if the queue is full.
 	 */
 	[[nodiscard]] bool try_push(r_reference value) noexcept
-		requires(std::is_nothrow_move_constructible_v<value_type>)
+		requires(std::is_nothrow_move_constructible_v<value_type> || std::is_nothrow_copy_constructible_v<value_type>)
 	{
 		const size_type write_index = m_write.load(std::memory_order_relaxed);
 		const size_type next_write = next_index(write_index);
@@ -126,7 +126,11 @@ public:
 			}
 		}
 
-		m_storage[write_index].store(std::move(value));
+		if constexpr (std::is_nothrow_move_constructible_v<value_type>) {
+			m_storage[write_index].store(std::move(value));
+		} else {
+			m_storage[write_index].store(static_cast<const_reference>(value));
+		}
 		m_write.store(next_write, std::memory_order_release);
 		return true;
 	}
@@ -158,41 +162,47 @@ public:
 	/*!
 	 * \brief   Removes and returns the first element, or an empty Maybe if the queue is empty.
 	 * \returns A Maybe containing the removed element, or an empty Maybe.
+	 * \note    The element is moved when possible, otherwise it is copied.
 	 */
 	[[nodiscard]] Maybe<value_type> pop() noexcept
-		requires(std::is_nothrow_move_constructible_v<value_type>)
+		requires(std::is_nothrow_move_constructible_v<value_type> || std::is_nothrow_copy_constructible_v<value_type>)
 	{
 		size_type read_index = 0;
 		if (!try_pop_index(read_index)) {
 			return {};
 		}
 
-		Maybe<value_type> result{std::in_place, std::move(*m_storage[read_index].data())};
-		m_storage[read_index].destroy();
-
-		const size_type next_read = next_index(read_index);
-		m_read.store(next_read, std::memory_order_release);
-		return result;
+		if constexpr (std::is_nothrow_move_constructible_v<value_type>) {
+			Maybe<value_type> result{std::in_place, std::move(*m_storage[read_index].data())};
+			destroy_and_advance(read_index);
+			return result;
+		} else {
+			// Publish the consumed element after the returned Maybe is constructed.
+			PopGuard guard{*this, read_index};
+			return Maybe<value_type>{std::in_place, static_cast<const_reference>(*m_storage[read_index].data())};
+		}
 	}
 
 	/*!
-	 * \brief   Tries to remove the first element and move it into \a value.
+	 * \brief   Tries to remove the first element and move or copy it into \a value.
 	 * \param   value The destination for the removed element.
 	 * \returns True when an element is removed, false if the queue is empty.
+	 * \note    The element is move-assigned when possible, otherwise it is copy-assigned.
 	 */
 	[[nodiscard]] bool try_pop(value_type& value) noexcept
-		requires(std::is_nothrow_move_assignable_v<value_type>)
+		requires(std::is_nothrow_move_assignable_v<value_type> || std::is_nothrow_copy_assignable_v<value_type>)
 	{
 		size_type read_index = 0;
 		if (!try_pop_index(read_index)) {
 			return false;
 		}
 
-		value = std::move(*m_storage[read_index].data());
-		m_storage[read_index].destroy();
-
-		const size_type next_read = next_index(read_index);
-		m_read.store(next_read, std::memory_order_release);
+		if constexpr (std::is_nothrow_move_assignable_v<value_type>) {
+			value = std::move(*m_storage[read_index].data());
+		} else {
+			value = static_cast<const_reference>(*m_storage[read_index].data());
+		}
+		destroy_and_advance(read_index);
 		return true;
 	}
 
@@ -213,8 +223,7 @@ public:
 		}
 
 		std::invoke(std::forward<F>(callback), *m_storage[read_index].data());
-		m_storage[read_index].destroy();
-		m_read.store(next_index(read_index), std::memory_order_release);
+		destroy_and_advance(read_index);
 		return true;
 	}
 
@@ -260,6 +269,37 @@ private:
 	alignas(padding_size) std::atomic<size_type> m_read{0};
 	alignas(padding_size) size_type m_write_cache{0};
 	alignas(padding_size) size_type m_read_cache{0};
+
+	void destroy_and_advance(size_type read_index) noexcept
+	{
+		m_storage[read_index].destroy();
+		m_read.store(next_index(read_index), std::memory_order_release);
+	}
+
+	// Avoids a second copy by delaying cleanup until the returned Maybe is constructed.
+	class PopGuard
+	{
+	public:
+		PopGuard(QueueSpsc& queue, size_type read_index) noexcept
+			: m_queue{&queue}
+			, m_read_index{read_index}
+		{
+		}
+
+		PopGuard(const PopGuard&) = delete;
+		PopGuard& operator=(const PopGuard&) = delete;
+		PopGuard(PopGuard&&) = delete;
+		PopGuard& operator=(PopGuard&&) = delete;
+
+		~PopGuard() noexcept
+		{
+			m_queue->destroy_and_advance(m_read_index);
+		}
+
+	private:
+		QueueSpsc* m_queue;
+		size_type m_read_index;
+	};
 
 	[[nodiscard]] bool try_pop_index(size_type& read_index) noexcept
 	{
