@@ -580,8 +580,9 @@ SCENARIO("QueueSpsc: modifiers")
 		{
 			THEN("both pop forms fail")
 			{
-				uint8_t value = 0;
+				uint8_t value = 42;
 				REQUIRE_FALSE(dut.try_pop(value));
+				REQUIRE(value == 42);
 				REQUIRE_FALSE(dut.pop().has_value());
 			}
 		}
@@ -629,6 +630,87 @@ SCENARIO("QueueSpsc: modifiers")
 			THEN("the Maybe contains the moved value")
 			{
 				const auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(result.match(
+					[](const MoveConstructibleOnly& value) {
+						return value.m_value == 42 && value.m_method == Method::MoveConstructed;
+					},
+					[](std::nullopt_t) { return false; }));
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+	GIVEN("an empty queue with a default-constructible element")
+	{
+		QueueSpsc<DefaultConstructible, 2> dut{};
+
+		WHEN("default constructing in place")
+		{
+			REQUIRE(dut.try_emplace());
+
+			THEN("the default value is stored")
+			{
+				auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(result.match(
+					[](const DefaultConstructible& value) {
+						// pop() move-constructs the returned object.
+						return value.m_value == 42 && value.m_method == Method::MoveConstructed;
+					},
+					[](std::nullopt_t) { return false; }));
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+	GIVEN("an empty queue with a non-movable default-constructible element")
+	{
+		QueueSpsc<NonCopyableNonMovable, 2> dut{};
+
+		WHEN("default constructing in place")
+		{
+			REQUIRE(dut.try_emplace());
+
+			THEN("the element can be cleared without copy or move")
+			{
+				REQUIRE_FALSE(dut.empty());
+				dut.clear();
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+	GIVEN("a queue with a non-movable element for callback consumption")
+	{
+		QueueSpsc<NonCopyableNonMovable, 2> dut{};
+		REQUIRE(dut.try_emplace(42));
+
+		WHEN("consuming the element in place")
+		{
+			THEN("the callback can inspect it without copy or move")
+			{
+				bool consumed = false;
+				REQUIRE(dut.try_consume([&](NonCopyableNonMovable& value) noexcept {
+					consumed = value.m_value == 42 && value.m_method == Method::ValueConstructed;
+				}));
+				REQUIRE(consumed);
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+
+	GIVEN("an empty queue for move-only push")
+	{
+		QueueSpsc<MoveConstructibleOnly, 2> dut{};
+
+		WHEN("pushing a move-only rvalue")
+		{
+			MoveConstructibleOnly source{42};
+			REQUIRE(dut.try_push(std::move(source)));
+
+			THEN("the source is moved from and the value is preserved")
+			{
+				REQUIRE(source.m_method == Method::MovedFrom);
+
+				auto result = dut.pop();
 				REQUIRE(result.has_value());
 				REQUIRE(result.match(
 					[](const MoveConstructibleOnly& value) {
@@ -833,6 +915,25 @@ SCENARIO("QueueSpsc: modifiers")
 			}
 		}
 
+		WHEN("pushing an lvalue")
+		{
+			TrackedElement source{state, 8};
+			REQUIRE(dut.try_push(source));
+
+			THEN("the element is copied")
+			{
+				REQUIRE(source.m_value == 8);
+				REQUIRE(state.copied == 1);
+				REQUIRE(state.moved == 0);
+
+				auto output = TrackedElement{state, 0};
+				REQUIRE(dut.try_pop(output));
+				REQUIRE(output.m_value == 8);
+				REQUIRE(state.allocations == 2);
+				REQUIRE(state.deallocations == 1);
+			}
+		}
+
 		WHEN("creating objects in place")
 		{
 			REQUIRE(dut.try_emplace(state, 6));
@@ -910,6 +1011,52 @@ SCENARIO("QueueSpsc: modifiers")
 			}
 		}
 	}
+	GIVEN("a queue with capacity one")
+	{
+		QueueSpsc<int, 1> dut{};
+
+		WHEN("using the single slot repeatedly")
+		{
+			REQUIRE(dut.try_push(1));
+			REQUIRE(dut.full());
+			REQUIRE_FALSE(dut.try_push(2));
+
+			int value = 0;
+			REQUIRE(dut.try_pop(value));
+			REQUIRE(value == 1);
+			REQUIRE(dut.empty());
+
+			REQUIRE(dut.try_push(3));
+
+			THEN("the queue remains reusable")
+			{
+				auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(result.value_or(0) == 3);
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+	GIVEN("an empty queue for clear")
+	{
+		QueueSpsc<int, 2> dut{};
+
+		WHEN("clearing and reusing it")
+		{
+			dut.clear();
+
+			THEN("the queue remains reusable")
+			{
+				REQUIRE(dut.empty());
+				REQUIRE(dut.try_push(1));
+
+				int value = 0;
+				REQUIRE(dut.try_pop(value));
+				REQUIRE(value == 1);
+				REQUIRE(dut.empty());
+			}
+		}
+	}
 	GIVEN("a full queue of trivial values")
 	{
 		QueueSpsc<int, 3> dut{};
@@ -958,6 +1105,12 @@ SCENARIO("QueueSpsc: modifiers")
 				dut.clear();
 				REQUIRE(dut.empty());
 				REQUIRE(state.deallocations == 4);
+
+				REQUIRE(dut.try_emplace(state, 5));
+				auto reused = NonCopyableTrackedElement{state, 0};
+				REQUIRE(dut.try_pop(reused));
+				REQUIRE(reused.m_value == 5);
+				REQUIRE(dut.empty());
 			}
 
 			THEN("all tracked objects are destroyed")
