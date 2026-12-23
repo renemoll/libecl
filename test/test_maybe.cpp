@@ -413,6 +413,20 @@ public:
 	std::size_t m_size;
 };
 
+class NoThrowList
+{
+public:
+	explicit NoThrowList(std::initializer_list<int> values) noexcept
+		: m_size{values.size()}
+	{
+	}
+
+	NoThrowList(const NoThrowList&) = delete;
+	NoThrowList(NoThrowList&&) = delete;
+
+	std::size_t m_size;
+};
+
 struct ReturnsInt
 {
 	int operator()(int value) const
@@ -526,6 +540,11 @@ SCENARIO("Maybe: type traits")
 	static_assert(std::is_constructible_v<Maybe<int>, std::nullopt_t>);
 	static_assert(std::is_constructible_v<Maybe<int>, std::in_place_t, int>);
 	static_assert(!std::is_constructible_v<Maybe<int>, std::in_place_t, std::string>);
+
+	static_assert(noexcept(Maybe<int>(std::in_place, 42)));
+	static_assert(!noexcept(Maybe<std::string>(std::in_place, "value")));
+	static_assert(noexcept(Maybe<NoThrowList>(std::in_place, std::initializer_list<int>{})));
+	static_assert(!noexcept(Maybe<NonMovableList>(std::in_place, std::initializer_list<int>{})));
 
 	static_assert(std::is_default_constructible_v<Maybe<int>>);
 	static_assert(std::is_copy_constructible_v<Maybe<int>>);

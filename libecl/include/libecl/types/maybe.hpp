@@ -138,9 +138,11 @@ public:
 
 	/*!
 	 * \brief In place construction.
+	 * \note  noexcept when the contained type is nothrow constructible from the supplied arguments.
 	 */
 	template <typename... Args>
-	constexpr explicit Maybe(std::in_place_t /*unused*/, Args&&... args)
+	constexpr explicit Maybe(std::in_place_t /*unused*/,
+							 Args&&... args) noexcept(std::is_nothrow_constructible_v<value_type, Args&&...>)
 		requires(std::is_constructible_v<value_type, Args && ...>)
 		: m_storage(std::in_place_type<T>, std::forward<Args>(args)...)
 	{
@@ -148,9 +150,11 @@ public:
 
 	/*!
 	 * \brief In place construction with initialisation list.
+	 * \note  noexcept when the contained type is nothrow constructible from the supplied arguments.
 	 */
 	template <typename U, typename... Args>
-	constexpr explicit Maybe(std::in_place_t /*unused*/, std::initializer_list<U> init, Args&&... args)
+	constexpr explicit Maybe(std::in_place_t /*unused*/, std::initializer_list<U> init, Args&&... args) noexcept(
+		std::is_nothrow_constructible_v<T, std::initializer_list<U>&, Args&&...>)
 		requires(std::is_constructible_v<T, std::initializer_list<U>&, Args && ...>)
 		: m_storage(std::in_place_type<T>, init, std::forward<Args>(args)...)
 	{
