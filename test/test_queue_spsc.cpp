@@ -427,6 +427,82 @@ private:
 	TrackingState* m_state;
 };
 
+class MoveCountedElement
+{
+public:
+	explicit MoveCountedElement(TrackingState& state) noexcept
+		: m_state{&state}
+	{
+		++m_state->allocations;
+	}
+
+	MoveCountedElement(const MoveCountedElement&) = delete;
+
+	MoveCountedElement(MoveCountedElement&& rhs) noexcept
+		: m_state{rhs.m_state}
+	{
+		++m_state->moved;
+	}
+
+	~MoveCountedElement() noexcept
+	{
+		++m_state->deallocations;
+	}
+
+private:
+	TrackingState* m_state;
+};
+
+class CopyCountedElement
+{
+public:
+	explicit CopyCountedElement(TrackingState& state) noexcept
+		: m_state{&state}
+	{
+		++m_state->allocations;
+	}
+
+	CopyCountedElement(const CopyCountedElement& rhs) noexcept
+		: m_state{rhs.m_state}
+	{
+		++m_state->copied;
+	}
+
+	CopyCountedElement(CopyCountedElement&&) = delete;
+
+	~CopyCountedElement() noexcept
+	{
+		++m_state->deallocations;
+	}
+
+private:
+	TrackingState* m_state;
+};
+
+class ImplicitCopyCountedElement
+{
+public:
+	explicit ImplicitCopyCountedElement(TrackingState& state) noexcept
+		: m_state{&state}
+	{
+		++m_state->allocations;
+	}
+
+	ImplicitCopyCountedElement(const ImplicitCopyCountedElement& rhs) noexcept
+		: m_state{rhs.m_state}
+	{
+		++m_state->copied;
+	}
+
+	~ImplicitCopyCountedElement() noexcept
+	{
+		++m_state->deallocations;
+	}
+
+private:
+	TrackingState* m_state;
+};
+
 template <typename T>
 using TestQueue = QueueSpsc<T, 2>;
 
@@ -493,6 +569,13 @@ SCENARIO("QueueSpsc: type traits")
 
 	static_assert(ValidQueue<int>);
 	static_assert(!ValidQueue<ThrowingDestructor>);
+
+	static_assert(!std::is_copy_constructible_v<MoveCountedElement>);
+	static_assert(std::is_nothrow_move_constructible_v<MoveCountedElement>);
+	static_assert(!std::is_nothrow_move_constructible_v<CopyCountedElement>);
+	static_assert(std::is_nothrow_copy_constructible_v<CopyCountedElement>);
+	static_assert(std::is_nothrow_move_constructible_v<ImplicitCopyCountedElement>);
+	static_assert(std::is_nothrow_copy_constructible_v<ImplicitCopyCountedElement>);
 
 	static_assert(ConstPushable<TestQueue<DefaultConstructible>, DefaultConstructible>);
 	static_assert(RvaluePushable<TestQueue<DefaultConstructible>, DefaultConstructible>);
@@ -655,6 +738,40 @@ SCENARIO("QueueSpsc: modifiers")
 				REQUIRE(dut.try_pop(value));
 				REQUIRE(value == 42);
 			}
+		}
+	}
+
+	GIVEN("a queue for wrapped consumption")
+	{
+		QueueSpsc<int, 2> dut{};
+
+		WHEN("consuming and reusing the queue across a wrap")
+		{
+			REQUIRE(dut.try_push(1));
+			REQUIRE(dut.try_push(2));
+			REQUIRE(dut.full());
+
+			auto first = dut.pop();
+			REQUIRE(first.has_value());
+			REQUIRE(first.value_or(0) == 1);
+
+			REQUIRE(dut.try_push(3));
+			REQUIRE(dut.full());
+
+			int consumed = 0;
+			REQUIRE(dut.try_consume([&](const int& value) { consumed = value; }));
+			REQUIRE(consumed == 2);
+
+			REQUIRE(dut.try_push(4));
+			REQUIRE(dut.full());
+
+			auto second = dut.pop();
+			REQUIRE(second.has_value());
+			REQUIRE(second.value_or(0) == 3);
+
+			REQUIRE(dut.try_consume([&](const int& value) { consumed = value; }));
+			REQUIRE(consumed == 4);
+			REQUIRE(dut.empty());
 		}
 	}
 
@@ -1138,6 +1255,63 @@ SCENARIO("QueueSpsc: modifiers")
 				REQUIRE(dut.empty());
 			}
 		}
+
+		WHEN("the callback throws")
+		{
+			REQUIRE(dut.try_emplace(state, 6));
+
+			THEN("the element remains queued and can be consumed later")
+			{
+				REQUIRE_THROWS(dut.try_consume([](const TrackedElement&) { throw 42; }));
+
+				REQUIRE(state.allocations == 1);
+				REQUIRE(state.deallocations == 0);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 0);
+				REQUIRE_FALSE(dut.empty());
+
+				bool consumed = false;
+				REQUIRE(dut.try_consume([&](const TrackedElement& value) { consumed = value.m_value == 6; }));
+				REQUIRE(consumed);
+				REQUIRE(state.deallocations == 1);
+				REQUIRE(dut.empty());
+			}
+		}
+	}
+	GIVEN("a full queue with tracked elements")
+	{
+		TrackingState state{};
+		QueueSpsc<TrackedElement, 2> dut{};
+		REQUIRE(dut.try_emplace(state, 1));
+		REQUIRE(dut.try_emplace(state, 2));
+		REQUIRE(dut.full());
+
+		WHEN("pushing and emplacing while full")
+		{
+			TrackedElement lvalue_source{state, 3};
+			TrackedElement rvalue_source{state, 4};
+			const auto allocations = state.allocations;
+
+			REQUIRE_FALSE(dut.try_push(lvalue_source));
+			REQUIRE_FALSE(dut.try_push(std::move(rvalue_source)));
+			REQUIRE_FALSE(dut.try_emplace(state, 5));
+
+			THEN("no new elements are constructed and FIFO is preserved")
+			{
+				REQUIRE(state.allocations == allocations);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.moved == 0);
+				REQUIRE(lvalue_source.m_value == 3);
+				REQUIRE(rvalue_source.m_value == 4);
+
+				TrackedElement output{state, 0};
+				REQUIRE(dut.try_pop(output));
+				REQUIRE(output.m_value == 1);
+				REQUIRE(dut.try_pop(output));
+				REQUIRE(output.m_value == 2);
+				REQUIRE(dut.empty());
+			}
+		}
 	}
 	GIVEN("an empty queue with tracked elements without default constructors")
 	{
@@ -1322,6 +1496,78 @@ SCENARIO("QueueSpsc: lifetime")
 			THEN("all tracked objects are destroyed")
 			{
 				REQUIRE(state.allocations == state.deallocations);
+			}
+		}
+	}
+
+	GIVEN("a move-only element for pop")
+	{
+		TrackingState state{};
+
+		WHEN("popping the element")
+		{
+			{
+				QueueSpsc<MoveCountedElement, 2> dut{};
+				REQUIRE(dut.try_emplace(state));
+				auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(state.moved == 1);
+				REQUIRE(state.copied == 0);
+				REQUIRE(state.deallocations == 1);
+				REQUIRE(dut.empty());
+			}
+
+			THEN("the queued and returned elements are destroyed")
+			{
+				REQUIRE(state.deallocations == 2);
+			}
+		}
+	}
+
+	GIVEN("an explicitly copy-only element for pop")
+	{
+		TrackingState state{};
+
+		WHEN("popping the element")
+		{
+			{
+				QueueSpsc<CopyCountedElement, 2> dut{};
+				REQUIRE(dut.try_emplace(state));
+				auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(state.copied == 1);
+				REQUIRE(state.moved == 0);
+				REQUIRE(state.deallocations == 1);
+				REQUIRE(dut.empty());
+			}
+
+			THEN("the queued and returned elements are destroyed")
+			{
+				REQUIRE(state.deallocations == 2);
+			}
+		}
+	}
+
+	GIVEN("an implicitly copy-only element for pop")
+	{
+		TrackingState state{};
+
+		WHEN("popping the element")
+		{
+			{
+				QueueSpsc<ImplicitCopyCountedElement, 2> dut{};
+				REQUIRE(dut.try_emplace(state));
+				auto result = dut.pop();
+				REQUIRE(result.has_value());
+				REQUIRE(state.copied == 1);
+				REQUIRE(state.moved == 0);
+				REQUIRE(state.deallocations == 1);
+				REQUIRE(dut.empty());
+			}
+
+			THEN("the queued and returned elements are destroyed")
+			{
+				REQUIRE(state.deallocations == 2);
 			}
 		}
 	}

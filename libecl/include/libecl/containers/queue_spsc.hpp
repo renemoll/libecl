@@ -172,13 +172,11 @@ public:
 			return {};
 		}
 
+		// Publish the consumed element after the returned Maybe is constructed.
+		PopGuard guard{*this, read_index};
 		if constexpr (std::is_nothrow_move_constructible_v<value_type>) {
-			Maybe<value_type> result{std::in_place, std::move(*m_storage[read_index].data())};
-			destroy_and_advance(read_index);
-			return result;
+			return Maybe<value_type>{std::in_place, std::move(*m_storage[read_index].data())};
 		} else {
-			// Publish the consumed element after the returned Maybe is constructed.
-			PopGuard guard{*this, read_index};
 			return Maybe<value_type>{std::in_place, static_cast<const_reference>(*m_storage[read_index].data())};
 		}
 	}
@@ -210,8 +208,10 @@ public:
 	 * \brief   Tries to consume the first element by invoking \a callback with it.
 	 * \param   callback Callable invoked with a mutable reference to the first element.
 	 * \returns True when an element was consumed, false if the queue is empty.
-	 * \note    The callback must not retain the reference beyond the call. If the callback
-	 *          throws, the element remains queued. The callback may block.
+	 * \pre     The callback must not retain a reference or pointer to the element
+	 *          beyond the call, and must not access the queue recursively.
+	 * \note    If the callback throws, the element remains queued but may have been
+	 *          modified. The callback may block.
 	 */
 	template <typename F>
 		requires(std::is_invocable_v<F, value_type&>)
@@ -276,7 +276,7 @@ private:
 		m_read.store(next_index(read_index), std::memory_order_release);
 	}
 
-	// Avoids a second copy by delaying cleanup until the returned Maybe is constructed.
+	// Avoids a second copy or move by delaying cleanup until the returned Maybe is constructed.
 	class PopGuard
 	{
 	public:
