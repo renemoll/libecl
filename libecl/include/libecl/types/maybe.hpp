@@ -209,7 +209,7 @@ public:
 	}
 
 	/*!
-	 * @brief Destructor
+	 * \brief Destructor
 	 */
 	~Maybe() = default;
 
