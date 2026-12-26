@@ -11,21 +11,9 @@
 
 namespace libecl::utilities {
 
-/*!
- * \brief Calculate the CRC-16 checksum of the given data using the CCITT polynomial.
- * \param data The input data to calculate the checksum for.
- * \return The computed CRC-16 checksum.
- *
- * Details:
- * - Polynomial: 0x1021 (CRC-16-CCITT-FALSE)
- * - Initial value: 0xFFFF
- * - Input reflected: false
- * - Output reflected: false
- * - Final XOR value: 0x0000
- */
 uint16_t crc16(std::span<const std::byte> data)
 {
-	// CRC-16-CCITT-FALSE polynomial
+	// CRC-16/AUG-CCITT polynomial
 	static constexpr uint16_t polynomial = 0x1021U;
 
 	uint16_t crc = 0x1D0F;
@@ -42,18 +30,6 @@ uint16_t crc16(std::span<const std::byte> data)
 	return crc;
 }
 
-/*!
- * \brief Calculate the CRC-32 checksum of the given data using the Ethernet polynomial.
- * \param data The input data to calculate the checksum for.
- * \return The computed CRC-32 checksum.
- *
- * Details:
- * - Polynomial: 0xEDB88320 (Ethernet CRC32, reversed)
- * - Initial value: 0xFFFFFFFF
- * - Input reflected: true
- * - Output reflected: true
- * - Final XOR value: 0xFFFFFFFF
- */
 uint32_t crc32(std::span<const std::byte> data)
 {
 	// Ethernet CRC32 polynomial (reversed)
@@ -61,7 +37,7 @@ uint32_t crc32(std::span<const std::byte> data)
 
 	uint32_t crc = 0xFFFFFFFFU;
 	for (auto byte : data) {
-		crc ^= static_cast<uint32_t>(byte) << 0U;
+		crc ^= static_cast<uint32_t>(byte);
 		for (int i = 0; i < 8; ++i) {
 			if ((crc & 1U) != 0) {
 				crc = crc >> 1U ^ polynomial;

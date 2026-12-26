@@ -30,3 +30,8 @@ bob_configure_target(benchmark_queue_spsc
 	ENABLE_LEAK_SANITIZER Off
     ENABLE_UNDEFINED_BEHAVIOUR_SANITIZER Off
 )
+
+target_compile_options(benchmark_queue_spsc
+    PRIVATE
+        $<$<CXX_COMPILER_ID:Clang>:-Wno-c2y-extensions>
+)

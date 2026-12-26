@@ -24,6 +24,7 @@ target_sources(libecl
 			"include/libecl/types/maybe.hpp"
 			"include/libecl/utilities/byte_reader.hpp"
 			"include/libecl/utilities/byte_writer.hpp"
+			"include/libecl/utilities/checksum.hpp"
 )
 
 target_sources(libecl
@@ -67,5 +68,15 @@ if(PROJECT_IS_TOP_LEVEL)
 			"${CMAKE_CURRENT_LIST_DIR}/cmake/libeclConfig.cmake"
 		DESTINATION
 			"share/cmake/libecl"
+	)
+
+	#
+	# Install the generated config header as it is exposed by the public headers.
+	#
+	install(
+		FILES
+			"${CMAKE_BINARY_DIR}/include/libecl/bob_config_options.hpp"
+		DESTINATION
+			"include/libecl"
 	)
 endif()

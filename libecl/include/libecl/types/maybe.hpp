@@ -3,14 +3,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *
- * SPDX-FileCopyrightText: 2025 René Moll
+ * SPDX-FileCopyrightText: 2025-2026 René Moll
  * SPDX-License-Identifier: MPL-2.0
  */
 
 #ifndef LIBECL_TYPES_MAYBE_HPP
 #define LIBECL_TYPES_MAYBE_HPP
 
-#include "libecl/config_options.hpp"
+#include "libecl/bob_config_options.hpp"
 
 #include <cassert>
 #include <functional>
@@ -28,7 +28,7 @@ struct Overload : Ts...
 	using Ts::operator()...;
 
 #if __cplusplus >= 202302L
-	consteval void operator()(auto) const
+	consteval void operator()(auto /*unused*/) const
 	{
 		static_assert(false, "Unsupported type");
 	}
@@ -45,7 +45,7 @@ template <class T>
 class Maybe;
 
 template <class T>
-concept is_derived_from_maybe = requires(const T& t) { []<class U>(const Maybe<U>&) {}(t); };
+concept is_derived_from_maybe = requires(const T& arg) { []<class U>(const Maybe<U>&) {}(arg); };
 
 template <class T, class W>
 constexpr bool converts_from_any_cvref = std::disjunction_v<std::is_constructible<T, W&>,
@@ -63,7 +63,8 @@ constexpr bool converts_from_any_cvref = std::disjunction_v<std::is_constructibl
  *
  * A variation of std::optional with the following characteristics:
  * - Omits functions which can lead to undefined behaviour, such as operator* and operator->;
- * - Designed for use in contexts where exceptions are not allowed;
+ * - Copy/move operations are constrained on nothrow
+ *   constructibility/assignability and are noexcept;
  * - Provides safe access to the contained value through value_or and match functions.
  * - Does not allow implicit conversions from types that could lead to ambiguity or unsafe operations;
  *
@@ -104,8 +105,8 @@ public:
 	/*!
 	 * \brief Copy constructor.
 	 */
-	constexpr Maybe(const Maybe& rhs)
-		requires(std::is_copy_constructible_v<value_type>)
+	constexpr Maybe(const Maybe& rhs) noexcept
+		requires(std::is_nothrow_copy_constructible_v<value_type>)
 		: m_storage(rhs.m_storage)
 	{
 	}
@@ -117,8 +118,8 @@ public:
 	 * \brief Move constructor.
 	 * \note  If rhs contains a value, it will be moved from and reset to empty.
 	 */
-	constexpr Maybe(Maybe&& rhs) noexcept(std::is_nothrow_move_constructible_v<value_type>)
-		requires(std::is_move_constructible_v<value_type>)
+	constexpr Maybe(Maybe&& rhs) noexcept
+		requires(std::is_nothrow_move_constructible_v<value_type>)
 		: m_storage(std::nullopt)
 	{
 		if (rhs.has_value()) {
@@ -137,9 +138,11 @@ public:
 
 	/*!
 	 * \brief In place construction.
+	 * \note  noexcept when the contained type is nothrow constructible from the supplied arguments.
 	 */
 	template <typename... Args>
-	constexpr explicit Maybe(std::in_place_t, Args&&... args)
+	constexpr explicit Maybe(std::in_place_t /*unused*/,
+							 Args&&... args) noexcept(std::is_nothrow_constructible_v<value_type, Args&&...>)
 		requires(std::is_constructible_v<value_type, Args && ...>)
 		: m_storage(std::in_place_type<T>, std::forward<Args>(args)...)
 	{
@@ -147,11 +150,13 @@ public:
 
 	/*!
 	 * \brief In place construction with initialisation list.
+	 * \note  noexcept when the contained type is nothrow constructible from the supplied arguments.
 	 */
 	template <typename U, typename... Args>
-	constexpr explicit Maybe(std::in_place_t, std::initializer_list<U> il, Args&&... args)
+	constexpr explicit Maybe(std::in_place_t /*unused*/, std::initializer_list<U> init, Args&&... args) noexcept(
+		std::is_nothrow_constructible_v<T, std::initializer_list<U>&, Args&&...>)
 		requires(std::is_constructible_v<T, std::initializer_list<U>&, Args && ...>)
-		: m_storage(std::in_place_type<T>, il, std::forward<Args>(args)...)
+		: m_storage(std::in_place_type<T>, init, std::forward<Args>(args)...)
 	{
 	}
 
@@ -191,26 +196,20 @@ public:
 	 * \note  If rhs contains a value, it will be moved from and reset to empty.
 	 */
 	template <typename U>
-	constexpr explicit Maybe(Maybe<U>&& rhs)
+	constexpr explicit Maybe(Maybe<U>&& rhs)  // NOLINT(cppcoreguidelines-rvalue-reference-param-not-moved)
 		requires(std::is_constructible_v<T, U> && !converts_from_any_cvref<T, Maybe<U>>)
 		: m_storage(std::nullopt)
 	{
 		if (rhs.has_value()) {
-			if (auto const* val = std::get_if<U>(&rhs.m_storage)) {
-				std::ignore = val;
-#pragma GCC diagnostic push
-#if BOB_COMPILER_GCC
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#endif
-				m_storage.template emplace<value_type>(std::move(std::get<U>(std::move(rhs.m_storage))));
-#pragma GCC diagnostic pop
-				rhs.m_storage = std::nullopt;
+			if (auto* val = std::get_if<U>(&rhs.m_storage)) {
+				m_storage.template emplace<value_type>(std::move(*val));
+				rhs.reset();
 			}
 		}
 	}
 
 	/*!
-	 * @brief Destructor
+	 * \brief Destructor
 	 */
 	~Maybe() = default;
 
@@ -221,7 +220,7 @@ public:
 	/*!
 	 * \brief Assign to empty state.
 	 */
-	constexpr Maybe<T>& operator=(std::nullopt_t) noexcept
+	constexpr Maybe<T>& operator=(std::nullopt_t /*unused*/) noexcept
 	{
 		reset();
 		return *this;
@@ -230,8 +229,8 @@ public:
 	/*!
 	 * \brief Copy assignment.
 	 */
-	constexpr Maybe<T>& operator=(const Maybe& rhs)
-		requires(std::is_copy_constructible_v<value_type> && std::is_copy_assignable_v<value_type>)
+	constexpr Maybe<T>& operator=(const Maybe& rhs) noexcept
+		requires(std::is_nothrow_copy_constructible_v<value_type> && std::is_nothrow_copy_assignable_v<value_type>)
 	{
 		if (this == &rhs) {
 			return *this;
@@ -255,9 +254,8 @@ public:
 	/*!
 	 * \brief Move assignment.
 	 */
-	constexpr Maybe<T>& operator=(Maybe&& rhs) noexcept(std::is_nothrow_move_assignable_v<value_type> &&
-														std::is_nothrow_move_constructible_v<value_type>)
-		requires(std::is_move_constructible_v<value_type> && std::is_move_assignable_v<value_type>)
+	constexpr Maybe<T>& operator=(Maybe&& rhs) noexcept
+		requires(std::is_nothrow_move_constructible_v<value_type> && std::is_nothrow_move_assignable_v<value_type>)
 	{
 		if (this == &rhs) {
 			return *this;
@@ -310,10 +308,10 @@ public:
 	 * \brief In-place value construction with initialisation list.
 	 */
 	template <class U, class... Args>
-	constexpr T& emplace(std::initializer_list<U> il, Args&&... args)
+	constexpr T& emplace(std::initializer_list<U> init, Args&&... args)
 		requires(std::is_constructible_v<T, std::initializer_list<U>&, Args...>)
 	{
-		m_storage.template emplace<T>(il, std::forward<Args>(args)...);
+		m_storage.template emplace<T>(init, std::forward<Args>(args)...);
 		return std::get<T>(m_storage);
 	}
 
@@ -355,7 +353,7 @@ public:
 	 */
 	[[nodiscard]] constexpr bool has_value() const noexcept
 	{
-		return match([](T const&) { return true; }, [&](std::nullopt_t) { return false; });
+		return std::holds_alternative<T>(m_storage);
 	}
 
 	/*!
@@ -434,7 +432,7 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::get<T>(m_storage));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
@@ -451,7 +449,7 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::get<T>(m_storage));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
@@ -468,7 +466,7 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::move(std::get<T>(m_storage)));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
@@ -485,12 +483,12 @@ public:
 		if (has_value()) {
 			return std::invoke(std::forward<F>(func), std::move(std::get<T>(m_storage)));
 		}
-		return std::remove_cvref_t<U>();
+		return U{};
 	}
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
@@ -506,7 +504,7 @@ public:
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
@@ -522,7 +520,7 @@ public:
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
@@ -538,7 +536,7 @@ public:
 
 	/*!
 	 * \brief Invokes \a func if the Maybe contains a value and returns the result as a Maybe.
-	 * \param func: a callable object to be invoked if the Maybe contains no value.
+	 * \param func: a callable object to be invoked if the Maybe contains a value.
 	 * \return A Maybe containing the result of \a func if the Maybe contains a value, otherwise an empty Maybe.
 	 */
 	template <class F>
@@ -617,9 +615,9 @@ template <class T, class... Args>
 }
 
 template <class T, class U, class... Args>
-[[nodiscard]] constexpr Maybe<T> make_maybe(std::initializer_list<U> il, Args&&... args)
+[[nodiscard]] constexpr Maybe<T> make_maybe(std::initializer_list<U> init, Args&&... args)
 {
-	return Maybe<T>(std::in_place, il, std::forward<Args>(args)...);
+	return Maybe<T>(std::in_place, init, std::forward<Args>(args)...);
 }
 }  // namespace libecl
 

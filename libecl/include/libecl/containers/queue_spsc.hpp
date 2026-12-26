@@ -10,13 +10,15 @@
 #ifndef LIBECL_CONTAINERS_QUEUE_SPSC_H
 #define LIBECL_CONTAINERS_QUEUE_SPSC_H
 
-#include "libecl/config_options.hpp"
+#include "libecl/bob_config_options.hpp"
 #include "libecl/containers/aligned_storage.hpp"
+#include "libecl/types/maybe.hpp"
 
 #include <array>
 #include <atomic>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <new>
 #include <type_traits>
@@ -28,15 +30,14 @@ namespace libecl::containers {
  * \tparam T The type to store.
  * \tparam N Queue capacity.
  * \todo     Verify move only types
- * \todo	 Add front with Maybe type
  *
- * Single Producer, Single Consumer queue with fixed capacity.
+ * Single Producer, Single Consumer queue with:
  * - Fixed capacity.
- * - Wait-free & lock-free.
+ * - Lock-free, wait-free for trivial types.
  * - Does not overwrite existing data when full.
- * - push and pop will not block, but will return false when the queue is full/empty.
  */
 template <typename T, std::size_t N>
+	requires(std::is_nothrow_destructible_v<T>)
 class QueueSpsc
 {
 	static_assert(N > 0, "Queue capacity must be greater than 0.");
@@ -63,7 +64,7 @@ public:
 	}
 
 	//! \returns The maximum number of elements the queue can store.
-	[[nodiscard]] constexpr size_type capacity() const noexcept
+	[[nodiscard]] static constexpr size_type capacity() noexcept
 	{
 		return N;
 	}
@@ -85,35 +86,11 @@ public:
 	}
 
 	/*!
-	 * \returns A reference to the first element.
-	 * \pre     Queue must not be empty.
-	 * \todo    Replace with Maybe type to avoid potential UB
-	 */
-	// [[nodiscard]] reference front() noexcept
-	// {
-	// 	assert(!empty());
-	// 	return *m_storage[m_read].data();
-	// }
-
-	/*!
-	 * \returns A constant reference to the first element.
-	 * \pre     Queue must not be empty.
-	 * \todo    Replace with Maybe type to avoid potential UB
-	 */
-	// [[nodiscard]] const_reference front() const noexcept
-	// {
-	// 	assert(!empty());
-	// 	return *m_storage[m_read].data();
-	// }
-
-	/*!
-	 * \brief   Pushes the given \a value into an empty slot within the queue.
+	 * \brief   Tries to push the given \a value into an empty slot within the queue.
 	 * \param   value The value to store.
 	 * \returns True when \a value is accepted, false if the queue is full.
-	 *
-	 * \todo try_push and use try_emplace?
 	 */
-	bool push(const_reference value) noexcept
+	[[nodiscard]] bool try_push(const_reference value) noexcept
 		requires(std::is_nothrow_copy_constructible_v<value_type>)
 	{
 		const size_type write_index = m_write.load(std::memory_order_relaxed);
@@ -132,14 +109,12 @@ public:
 	}
 
 	/*!
-	 * \brief   Pushes the given \a value into an empty slot within the queue.
-	 * \param   value The value to store.
+	 * \brief   Tries to push the given \a value into an empty slot within the queue.
+	 * \param   value The value to move or copy into the queue.
 	 * \returns True when \a value is accepted, false if the queue is full.
-	 *
-	 * \todo try_push and forward to try_emplace? is_constructible?
 	 */
-	bool push(r_reference value) noexcept
-		requires(std::is_nothrow_move_constructible_v<value_type>)
+	[[nodiscard]] bool try_push(r_reference value) noexcept
+		requires(std::is_nothrow_move_constructible_v<value_type> || std::is_nothrow_copy_constructible_v<value_type>)
 	{
 		const size_type write_index = m_write.load(std::memory_order_relaxed);
 		const size_type next_write = next_index(write_index);
@@ -151,21 +126,23 @@ public:
 			}
 		}
 
-		m_storage[write_index].store(std::move(value));
+		if constexpr (std::is_nothrow_move_constructible_v<value_type>) {
+			m_storage[write_index].store(std::move(value));
+		} else {
+			m_storage[write_index].store(static_cast<const_reference>(value));
+		}
 		m_write.store(next_write, std::memory_order_release);
 		return true;
 	}
 
 	/*!
-	 * \brief   Constructs a new object, in-place, in an empty slot within the queue.
+	 * \brief   Tries to construct a new object, in-place, in an empty slot within the queue.
 	 * \param   args The arguments to the new object.
-	 * \returns A pointer to the newly created object when space was available, nullptr otherwise.
-	 *
-	 * \todo try_emplace? and return bool?
+	 * \returns True when the object was constructed, false if the queue is full.
 	 */
 	template <typename... Args>
 		requires(std::is_nothrow_constructible_v<T, Args...>)
-	pointer emplace(Args&&... args) noexcept
+	[[nodiscard]] bool try_emplace(Args&&... args) noexcept
 	{
 		const size_type write_index = m_write.load(std::memory_order_relaxed);
 		const size_type next_write = next_index(write_index);
@@ -173,36 +150,80 @@ public:
 		if (next_write == m_read_cache) [[unlikely]] {
 			m_read_cache = m_read.load(std::memory_order_acquire);
 			if (next_write == m_read_cache) [[unlikely]] {
-				return nullptr;
+				return false;
 			}
 		}
 
 		m_storage[write_index].emplace(std::forward<Args>(args)...);
 		m_write.store(next_write, std::memory_order_release);
-		return m_storage[write_index].data();
+		return true;
 	}
 
 	/*!
-	 * \returns True when the last element is removed from the queue.
-	 * \todo try_pop? or consume as we pop and return?
-	 * \todo add alternative with optional type (move constructable).
+	 * \brief   Removes and returns the first element, or an empty Maybe if the queue is empty.
+	 * \returns A Maybe containing the removed element, or an empty Maybe.
+	 * \note    The element is moved when possible, otherwise it is copied.
 	 */
-	bool pop(value_type& value) noexcept
-		requires(std::is_nothrow_move_assignable_v<value_type>)
+	[[nodiscard]] Maybe<value_type> pop() noexcept
+		requires(std::is_nothrow_move_constructible_v<value_type> || std::is_nothrow_copy_constructible_v<value_type>)
 	{
-		const size_type read_index = m_read.load(std::memory_order_relaxed);
-		if (read_index == m_write_cache) [[unlikely]] {
-			m_write_cache = m_write.load(std::memory_order_acquire);
-			if (read_index == m_write_cache) [[unlikely]] {
-				return false;  // queue is empty
-			}
+		size_type read_index = 0;
+		if (!try_pop_index(read_index)) {
+			return {};
 		}
 
-		value = std::move(*m_storage[read_index].data());
-		m_storage[read_index].destroy();
+		// Publish the consumed element after the returned Maybe is constructed.
+		PopGuard guard{*this, read_index};
+		if constexpr (std::is_nothrow_move_constructible_v<value_type>) {
+			return Maybe<value_type>{std::in_place, std::move(*m_storage[read_index].data())};
+		} else {
+			return Maybe<value_type>{std::in_place, static_cast<const_reference>(*m_storage[read_index].data())};
+		}
+	}
 
-		const size_type next_read = next_index(read_index);
-		m_read.store(next_read, std::memory_order_release);
+	/*!
+	 * \brief   Tries to remove the first element and move or copy it into \a value.
+	 * \param   value The destination for the removed element.
+	 * \returns True when an element is removed, false if the queue is empty.
+	 * \note    The element is move-assigned when possible, otherwise it is copy-assigned.
+	 */
+	[[nodiscard]] bool try_pop(value_type& value) noexcept
+		requires(std::is_nothrow_move_assignable_v<value_type> || std::is_nothrow_copy_assignable_v<value_type>)
+	{
+		size_type read_index = 0;
+		if (!try_pop_index(read_index)) {
+			return false;
+		}
+
+		if constexpr (std::is_nothrow_move_assignable_v<value_type>) {
+			value = std::move(*m_storage[read_index].data());
+		} else {
+			value = static_cast<const_reference>(*m_storage[read_index].data());
+		}
+		destroy_and_advance(read_index);
+		return true;
+	}
+
+	/*!
+	 * \brief   Tries to consume the first element by invoking \a callback with it.
+	 * \param   callback Callable invoked with a mutable reference to the first element.
+	 * \returns True when an element was consumed, false if the queue is empty.
+	 * \pre     The callback must not retain a reference or pointer to the element
+	 *          beyond the call, and must not access the queue recursively.
+	 * \note    If the callback throws, the element remains queued but may have been
+	 *          modified. The callback may block.
+	 */
+	template <typename F>
+		requires(std::is_invocable_v<F, value_type&>)
+	[[nodiscard]] bool try_consume(F&& callback) noexcept(std::is_nothrow_invocable_v<F, value_type&>)
+	{
+		size_type read_index = 0;
+		if (!try_pop_index(read_index)) {
+			return false;
+		}
+
+		std::invoke(std::forward<F>(callback), *m_storage[read_index].data());
+		destroy_and_advance(read_index);
 		return true;
 	}
 
@@ -210,15 +231,13 @@ public:
 	 * \brief Resets the queue, any stored objects are destroyed.
 	 * \note  This operation is not thread-safe and should only be called when no other thread is accessing the queue.
 	 */
-	void clear()
+	void clear() noexcept
 	{
-		if (!std::is_trivially_destructible_v<value_type>) {
-			size_type read_index = m_read;
-			size_type write_index = m_write;
-			while (read_index != write_index) {
-				m_storage[read_index].destroy();
-				read_index = next_index(read_index);
-			}
+		size_type read_index = m_read;
+		size_type write_index = m_write;
+		while (read_index != write_index) {
+			m_storage[read_index].destroy();
+			read_index = next_index(read_index);
 		}
 
 		m_read = 0;
@@ -229,7 +248,7 @@ public:
 
 private:
 	// Note: m_storage has size `N + 1` to allow differentiation between full and empty.
-	std::array<AlignedStorage<value_type>, N + 1> m_storage = {};
+	std::array<AlignedStorage<value_type>, N + 1> m_storage;
 
 #if defined(__cpp_lib_hardware_interference_size) && (__cpp_lib_hardware_interference_size >= 201603L)
 #pragma GCC diagnostic push
@@ -250,6 +269,49 @@ private:
 	alignas(padding_size) std::atomic<size_type> m_read{0};
 	alignas(padding_size) size_type m_write_cache{0};
 	alignas(padding_size) size_type m_read_cache{0};
+
+	void destroy_and_advance(size_type read_index) noexcept
+	{
+		m_storage[read_index].destroy();
+		m_read.store(next_index(read_index), std::memory_order_release);
+	}
+
+	// Avoids a second copy or move by delaying cleanup until the returned Maybe is constructed.
+	class PopGuard
+	{
+	public:
+		PopGuard(QueueSpsc& queue, size_type read_index) noexcept
+			: m_queue{&queue}
+			, m_read_index{read_index}
+		{
+		}
+
+		PopGuard(const PopGuard&) = delete;
+		PopGuard& operator=(const PopGuard&) = delete;
+		PopGuard(PopGuard&&) = delete;
+		PopGuard& operator=(PopGuard&&) = delete;
+
+		~PopGuard() noexcept
+		{
+			m_queue->destroy_and_advance(m_read_index);
+		}
+
+	private:
+		QueueSpsc* m_queue;
+		size_type m_read_index;
+	};
+
+	[[nodiscard]] bool try_pop_index(size_type& read_index) noexcept
+	{
+		read_index = m_read.load(std::memory_order_relaxed);
+		if (read_index == m_write_cache) [[unlikely]] {
+			m_write_cache = m_write.load(std::memory_order_acquire);
+			if (read_index == m_write_cache) [[unlikely]] {
+				return false;
+			}
+		}
+		return true;
+	}
 
 	[[nodiscard]] std::size_t next_index(std::size_t index) const noexcept
 	{

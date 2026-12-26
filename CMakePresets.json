@@ -69,60 +69,45 @@
 	],
 	"buildPresets": [
 		{
-			"name": "ninja-gcc",
-			"description": "Build with GCC and Ninja",
-			"hidden": true,
-			"inherits": "default-build",
-			"configurePreset": "ninja-gcc"
-		},
-		{
 			"name": "ninja-gcc-debug",
 			"description": "Debug build with GCC and Ninja",
-			"inherits": "ninja-gcc",
+			"inherits": "default-build",
+			"configurePreset": "ninja-gcc",
 			"configuration": "Debug"
 		},
 		{
 			"name": "ninja-gcc-release",
 			"description": "Release build with GCC and Ninja",
-			"inherits": "ninja-gcc",
-			"configuration": "Release"
-		},
-		{
-			"name": "ninja-clang",
-			"description": "Build with Clang and Ninja",
-			"hidden": true,
 			"inherits": "default-build",
-			"configurePreset": "ninja-clang"
+			"configurePreset": "ninja-gcc",
+			"configuration": "Release"
 		},
 		{
 			"name": "ninja-clang-debug",
 			"description": "Debug build with Clang and Ninja",
-			"inherits": "ninja-clang",
+			"inherits": "default-build",
+			"configurePreset": "ninja-clang",
 			"configuration": "Debug"
 		},
 		{
 			"name": "ninja-clang-release",
 			"description": "Release build with Clang and Ninja",
-			"inherits": "ninja-clang",
-			"configuration": "Release"
-		},
-		{
-			"name": "ninja-gcc-cortex-m7",
-			"description": "Debug build with GCC ARM Embedded and Ninja for Arm Cortex-M7",
-			"hidden": true,
 			"inherits": "default-build",
-			"configurePreset": "ninja-gcc-cortex-m7"
+			"configurePreset": "ninja-clang",
+			"configuration": "Release"
 		},
 		{
 			"name": "ninja-gcc-cortex-m7-debug",
 			"description": "Debug build with GCC ARM Embedded and Ninja for Arm Cortex-M7",
-			"inherits": "ninja-gcc-cortex-m7",
+			"inherits": "default-build",
+			"configurePreset": "ninja-gcc-cortex-m7",
 			"configuration": "Debug"
 		},
 		{
 			"name": "ninja-gcc-cortex-m7-release",
 			"description": "Release build with GCC ARM Embedded and Ninja for Arm Cortex-M7",
-			"inherits": "ninja-gcc-cortex-m7",
+			"inherits": "default-build",
+			"configurePreset": "ninja-gcc-cortex-m7",
 			"configuration": "Release"
 		},
 		{
@@ -156,10 +141,7 @@
 			"name": "benchmark-ninja-gcc-release",
 			"description": "Benchmark release build with GCC and Ninja",
 			"inherits": "benchmark-ninja-gcc",
-			"configuration": "Release",
-			"targets":[
-				"benchmark_queue_spsc"
-			]
+			"configuration": "Release"
 		},
 		{
 			"name": "benchmark-ninja-clang",
@@ -172,10 +154,7 @@
 			"name": "benchmark-ninja-clang-release",
 			"description": "Benchmark release build with Clang and Ninja",
 			"inherits": "benchmark-ninja-clang",
-			"configuration": "Release",
-			"targets":[
-				"benchmark_queue_spsc"
-			]
+			"configuration": "Release"
 		}
 	],
 	"testPresets": [
@@ -192,41 +171,31 @@
 			}
 		},
 		{
-			"name": "ninja-gcc",
-			"description": "Build with GCC and Ninja",
-			"hidden": true,
-			"inherits": "default-test",
-			"configurePreset": "ninja-gcc"
-		},
-		{
 			"name": "ninja-gcc-debug",
 			"description": "Debug build with GCC and Ninja",
-			"inherits": "ninja-gcc",
+			"inherits": "default-test",
+			"configurePreset": "ninja-gcc",
 			"configuration": "Debug"
 		},
 		{
 			"name": "ninja-gcc-release",
 			"description": "Release build with GCC and Ninja",
-			"inherits": "ninja-gcc",
-			"configuration": "Release"
-		},
-		{
-			"name": "ninja-clang",
-			"description": "Build with Clang and Ninja",
-			"hidden": true,
 			"inherits": "default-test",
-			"configurePreset": "ninja-clang"
+			"configurePreset": "ninja-gcc",
+			"configuration": "Release"
 		},
 		{
 			"name": "ninja-clang-debug",
 			"description": "Debug build with Clang and Ninja",
-			"inherits": "ninja-clang",
+			"inherits": "default-test",
+			"configurePreset": "ninja-clang",
 			"configuration": "Debug"
 		},
 		{
 			"name": "ninja-clang-release",
 			"description": "Release build with Clang and Ninja",
-			"inherits": "ninja-clang",
+			"inherits": "default-test",
+			"configurePreset": "ninja-clang",
 			"configuration": "Release"
 		}
 	],
