@@ -26,7 +26,14 @@ project(libecl
 set(LIBECL_DEFAULT_OPTION ${PROJECT_IS_TOP_LEVEL})
 option(LIBECL_BUILD_BENCHMARKS "Build benchmarks" ${LIBECL_DEFAULT_OPTION})
 option(LIBECL_BUILD_TESTS "Build tests" ${LIBECL_DEFAULT_OPTION})
+option(LIBECL_USE_CCACHE "Use ccache for C++ compilation when available" ${LIBECL_DEFAULT_OPTION})
 
+if(LIBECL_USE_CCACHE)
+	find_program(CCACHE_PROGRAM ccache)
+	if(CCACHE_PROGRAM AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+		set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+	endif()
+endif()
 
 #
 # C++ standard configuration.

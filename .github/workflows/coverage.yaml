@@ -17,6 +17,9 @@ permissions:
   contents: read
   pull-requests: write
 
+env:
+  CCACHE_DIR: /home/runner/.cache/ccache
+
 jobs:
   coverage:
     runs-on: ubuntu-latest
@@ -27,10 +30,18 @@ jobs:
         with:
           submodules: 'recursive'
 
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-coverage-${{ github.sha }}
+          restore-keys: |
+            ccache-coverage-
+
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install cmake ninja-build g++ gcovr catch2 iwyu libbenchmark-dev
+          sudo apt-get install ccache cmake ninja-build g++ gcovr catch2 iwyu libbenchmark-dev
 
       - name: Build & test
         run: |

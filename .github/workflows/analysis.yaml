@@ -24,6 +24,7 @@ permissions:
 
 env:
   CATCH2_VERSION: 3.16.1
+  CCACHE_DIR: /home/runner/.cache/ccache
 
 jobs:
   analyze:
@@ -35,10 +36,18 @@ jobs:
         with:
           submodules: 'recursive'
 
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-analysis-${{ github.sha }}
+          restore-keys: |
+            ccache-analysis-
+
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-tidy cmake ninja-build g++ cppcheck flawfinder libbenchmark-dev wget
+          sudo apt-get install ccache clang-tidy cmake ninja-build g++ cppcheck flawfinder libbenchmark-dev wget
           wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
           cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
           sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install

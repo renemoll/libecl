@@ -70,6 +70,8 @@ RUN wget -qO - https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /us
 		cmake \
 		ninja-build \
 		make \
+		# Build cache
+		ccache \
 		# GCC
 		g++-${GCC_VERSION} \
 		gdb \
@@ -84,6 +86,7 @@ RUN wget -qO - https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /us
 	apt-get clean && \
 	rm -rf /var/lib/apt/lists/*
 ENV PATH="$PATH:/usr/lib/llvm-${CLANG_VERSION}/bin/"
+ENV CCACHE_DIR=/workspaces/libecl/.cache/ccache
 
 #
 # Include-what-you-use

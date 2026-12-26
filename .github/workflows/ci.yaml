@@ -17,6 +17,7 @@ permissions:
 
 env:
   CATCH2_VERSION: 3.16.1
+  CCACHE_DIR: /home/runner/.cache/ccache
 
 jobs:
   format:
@@ -52,10 +53,18 @@ jobs:
         with:
           submodules: 'recursive'
 
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-gcc-${{ matrix.gcc }}-${{ matrix.cxx }}-${{ github.sha }}
+          restore-keys: |
+            ccache-gcc-${{ matrix.gcc }}-${{ matrix.cxx }}-
+
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install cmake ninja-build g++-${{ matrix.gcc }} iwyu libbenchmark-dev
+          sudo apt-get install ccache cmake ninja-build g++-${{ matrix.gcc }} iwyu libbenchmark-dev
           wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
           cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
           sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
@@ -97,10 +106,18 @@ jobs:
         with:
           submodules: 'recursive'
 
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-clang-${{ matrix.clang }}-${{ matrix.cxx }}-${{ github.sha }}
+          restore-keys: |
+            ccache-clang-${{ matrix.clang }}-${{ matrix.cxx }}-
+
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install cmake ninja-build clang-${{ matrix.clang }} iwyu wget libbenchmark-dev
+          sudo apt-get install ccache cmake ninja-build clang-${{ matrix.clang }} iwyu wget libbenchmark-dev
           wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
           cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
           sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
@@ -140,10 +157,18 @@ jobs:
         with:
           submodules: 'recursive'
 
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-arm-${{ matrix.armgcc }}-${{ matrix.cxx }}-${{ github.sha }}
+          restore-keys: |
+            ccache-arm-${{ matrix.armgcc }}-${{ matrix.cxx }}-
+
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install cmake ninja-build iwyu
+          sudo apt-get install ccache cmake ninja-build iwyu
 
       - name: ARM GCC bootstrap
         uses: carlosperate/arm-none-eabi-gcc-action@v1.13.0
