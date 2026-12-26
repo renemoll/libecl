@@ -7,6 +7,10 @@
 clean: ## Remove the build directory
 	rm -rf build
 
+.PHONY: analyze
+analyze: ## Run static analysis using the analysis preset
+	cmake --workflow --preset analysis-gcc-debug
+
 .PHONY: format-check
 format-check: ## Check code formatting with clang-format
 	@find libecl test benchmark -type f \( -name '*.hpp' -o -name '*.cpp' \) -print0 \

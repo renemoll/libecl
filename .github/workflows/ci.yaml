@@ -55,7 +55,7 @@ jobs:
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-tidy cmake ninja-build g++-${{ matrix.gcc }} cppcheck flawfinder iwyu libbenchmark-dev
+          sudo apt-get install cmake ninja-build g++-${{ matrix.gcc }} iwyu libbenchmark-dev
           wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
           cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
           sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
@@ -100,7 +100,7 @@ jobs:
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-tidy cmake ninja-build clang-${{ matrix.clang }} cppcheck flawfinder iwyu wget libbenchmark-dev
+          sudo apt-get install cmake ninja-build clang-${{ matrix.clang }} iwyu wget libbenchmark-dev
           wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
           cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
           sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
@@ -143,7 +143,7 @@ jobs:
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-tidy cmake ninja-build cppcheck flawfinder iwyu
+          sudo apt-get install cmake ninja-build iwyu
 
       - name: ARM GCC bootstrap
         uses: carlosperate/arm-none-eabi-gcc-action@v1.13.0

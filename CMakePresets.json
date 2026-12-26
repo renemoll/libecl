@@ -14,7 +14,24 @@
 				"default-config",
 				"gcc",
 				"ninja"
-			]
+			],
+			"cacheVariables": {
+				"BOB_CLANG_TIDY": "Off",
+				"BOB_CPPCHECK": "Off",
+				"BOB_FLAWFINDER": "Off"
+			}
+		},
+		{
+			"name": "analysis-ninja-gcc",
+			"description": "Build with static analysis using GCC and Ninja",
+			"inherits": [
+				"ninja-gcc"
+			],
+			"cacheVariables": {
+				"BOB_CLANG_TIDY": "On",
+				"BOB_CPPCHECK": "On",
+				"BOB_FLAWFINDER": "On"
+			}
 		},
 		{
 			"name": "ninja-clang",
@@ -23,7 +40,12 @@
 				"default-config",
 				"clang",
 				"ninja"
-			]
+			],
+			"cacheVariables": {
+				"BOB_CLANG_TIDY": "Off",
+				"BOB_CPPCHECK": "Off",
+				"BOB_FLAWFINDER": "Off"
+			}
 		},
 		{
 			"name": "ninja-gcc-cortex-m7",
@@ -32,7 +54,12 @@
 				"default-config",
 				"gcc-arm-none-eabi-cortex-m7",
 				"ninja"
-			]
+			],
+			"cacheVariables": {
+				"BOB_CLANG_TIDY": "Off",
+				"BOB_CPPCHECK": "Off",
+				"BOB_FLAWFINDER": "Off"
+			}
 		},
 		{
 			"name": "coverage-ninja-gcc",
@@ -81,6 +108,13 @@
 			"inherits": "default-build",
 			"configurePreset": "ninja-gcc",
 			"configuration": "Release"
+		},
+		{
+			"name": "analysis-ninja-gcc-debug",
+			"description": "Debug build with static analysis using GCC and Ninja",
+			"inherits": "default-build",
+			"configurePreset": "analysis-ninja-gcc",
+			"configuration": "Debug"
 		},
 		{
 			"name": "ninja-clang-debug",
@@ -343,6 +377,19 @@
 				{
 					"type": "test",
 					"name": "ninja-clang-release"
+				}
+			]
+		},
+		{
+			"name": "analysis-gcc-debug",
+			"steps": [
+				{
+					"type": "configure",
+					"name": "analysis-ninja-gcc"
+				},
+				{
+					"type": "build",
+					"name": "analysis-ninja-gcc-debug"
 				}
 			]
 		},

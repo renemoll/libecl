@@ -37,6 +37,7 @@ Target | Description
 `clang-coverage` | Generate a code coverage report (Clang)
 `gcc-m7` | Cross-compile for Arm Cortex-M7 (GCC)
 `benchmark` | Run benchmarks (GCC, release)
+`analyze` | Run clang-tidy, cppcheck, and flawfinder
 `format-check` | Check code formatting with clang-format
 `clean` | Remove the build directory
 
