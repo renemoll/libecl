@@ -24,6 +24,7 @@ permissions:
 
 env:
   CATCH2_VERSION: 3.16.1
+  CATCH2_SHA256: d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d
   CCACHE_DIR: /home/runner/.cache/ccache
 
 jobs:
@@ -32,25 +33,29 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: 'recursive'
+          persist-credentials: false
 
       - name: Cache ccache
-        uses: actions/cache@v6
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-analysis-${{ github.sha }}
+          key: ccache-analysis-${{ github.event_name }}-${{ github.sha }}
           restore-keys: |
-            ccache-analysis-
+            ccache-analysis-${{ github.event_name }}-
 
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install ccache clang-tidy cmake ninja-build g++ cppcheck flawfinder libbenchmark-dev wget
-          wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
-          cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
-          sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
+          sudo apt-get install -y --no-install-recommends ccache clang-tidy cmake ninja-build g++ cppcheck flawfinder libbenchmark-dev wget
+          wget -qO "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" "https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz"
+          printf '%s  %s\n' "${CATCH2_SHA256}" "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" | sha256sum -c -
+          tar xzf "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" -C /tmp
+          cmake -S "/tmp/Catch2-${CATCH2_VERSION}" -B "/tmp/Catch2-${CATCH2_VERSION}/build"
+          sudo cmake --build "/tmp/Catch2-${CATCH2_VERSION}/build" --target install
 
       - name: Run static analysis
         run: make analyze

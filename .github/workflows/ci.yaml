@@ -13,10 +13,10 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 env:
   CATCH2_VERSION: 3.16.1
+  CATCH2_SHA256: d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d
   CCACHE_DIR: /home/runner/.cache/ccache
 
 jobs:
@@ -25,17 +25,22 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install clang-format
+          sudo apt-get install -y --no-install-recommends clang-format
 
       - name: Check formatting
         run: make format-check
 
   build-linux-gcc:
+    env:
+      GCC_VERSION: ${{ matrix.gcc }}
+      CXX_STANDARD: ${{ matrix.cxx }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,31 +54,35 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: 'recursive'
+          persist-credentials: false
 
       - name: Cache ccache
-        uses: actions/cache@v6
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-gcc-${{ matrix.gcc }}-${{ matrix.cxx }}-${{ github.sha }}
+          key: ccache-gcc-${{ matrix.gcc }}-${{ matrix.cxx }}-${{ github.event_name }}-${{ github.sha }}
           restore-keys: |
-            ccache-gcc-${{ matrix.gcc }}-${{ matrix.cxx }}-
+            ccache-gcc-${{ matrix.gcc }}-${{ matrix.cxx }}-${{ github.event_name }}-
 
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install ccache cmake ninja-build g++-${{ matrix.gcc }} iwyu libbenchmark-dev
-          wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
-          cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
-          sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
+          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build g++-${GCC_VERSION} iwyu libbenchmark-dev wget
+          wget -qO "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" "https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz"
+          printf '%s  %s\n' "${CATCH2_SHA256}" "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" | sha256sum -c -
+          tar xzf "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" -C /tmp
+          cmake -S "/tmp/Catch2-${CATCH2_VERSION}" -B "/tmp/Catch2-${CATCH2_VERSION}/build"
+          sudo cmake --build "/tmp/Catch2-${CATCH2_VERSION}/build" --target install
 
       - name: Debug build & test
         run: |
           cmake --preset ninja-gcc \
-            -DCMAKE_CXX_COMPILER=g++-${{ matrix.gcc }} \
-            -DCMAKE_CXX_STANDARD=${{ matrix.cxx }}
+            "-DCMAKE_CXX_COMPILER=g++-${GCC_VERSION}" \
+            "-DCMAKE_CXX_STANDARD=${CXX_STANDARD}"
           cmake --build --preset ninja-gcc-debug
           ctest --preset ninja-gcc-debug
 
@@ -82,7 +91,7 @@ jobs:
           cmake --build --preset ninja-gcc-release
           ctest --preset ninja-gcc-release
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-logs-gcc-${{ matrix.gcc }}-cxx${{ matrix.cxx }}
@@ -90,6 +99,9 @@ jobs:
           retention-days: 1
 
   build-linux-clang:
+    env:
+      CLANG_VERSION: ${{ matrix.clang }}
+      CXX_STANDARD: ${{ matrix.cxx }}
     strategy:
       fail-fast: false
       matrix:
@@ -102,31 +114,35 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: 'recursive'
+          persist-credentials: false
 
       - name: Cache ccache
-        uses: actions/cache@v6
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-clang-${{ matrix.clang }}-${{ matrix.cxx }}-${{ github.sha }}
+          key: ccache-clang-${{ matrix.clang }}-${{ matrix.cxx }}-${{ github.event_name }}-${{ github.sha }}
           restore-keys: |
-            ccache-clang-${{ matrix.clang }}-${{ matrix.cxx }}-
+            ccache-clang-${{ matrix.clang }}-${{ matrix.cxx }}-${{ github.event_name }}-
 
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install ccache cmake ninja-build clang-${{ matrix.clang }} iwyu wget libbenchmark-dev
-          wget -qO - https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz | tar xz -C /tmp && \
-          cmake -S /tmp/Catch2-${CATCH2_VERSION} -B /tmp/Catch2-${CATCH2_VERSION}/build && \
-          sudo cmake --build /tmp/Catch2-${CATCH2_VERSION}/build --target install
+          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build clang-${CLANG_VERSION} iwyu wget libbenchmark-dev
+          wget -qO "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" "https://github.com/catchorg/Catch2/archive/refs/tags/v${CATCH2_VERSION}.tar.gz"
+          printf '%s  %s\n' "${CATCH2_SHA256}" "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" | sha256sum -c -
+          tar xzf "/tmp/Catch2-${CATCH2_VERSION}.tar.gz" -C /tmp
+          cmake -S "/tmp/Catch2-${CATCH2_VERSION}" -B "/tmp/Catch2-${CATCH2_VERSION}/build"
+          sudo cmake --build "/tmp/Catch2-${CATCH2_VERSION}/build" --target install
 
       - name: Debug build & test
         run: |
           cmake --preset ninja-clang \
-            -DCMAKE_CXX_COMPILER=clang++-${{ matrix.clang }} \
-            -DCMAKE_CXX_STANDARD=${{ matrix.cxx }}
+            "-DCMAKE_CXX_COMPILER=clang++-${CLANG_VERSION}" \
+            "-DCMAKE_CXX_STANDARD=${CXX_STANDARD}"
           cmake --build --preset ninja-clang-debug
           ctest --preset ninja-clang-debug
 
@@ -135,7 +151,7 @@ jobs:
           cmake --build --preset ninja-clang-release
           ctest --preset ninja-clang-release
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-logs-clang-${{ matrix.clang }}-cxx${{ matrix.cxx }}
@@ -143,6 +159,8 @@ jobs:
           retention-days: 1
 
   build-linux-arm-gcc:
+    env:
+      CXX_STANDARD: ${{ matrix.cxx }}
     strategy:
       fail-fast: false
       matrix:
@@ -153,30 +171,32 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: 'recursive'
+          persist-credentials: false
 
       - name: Cache ccache
-        uses: actions/cache@v6
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-arm-${{ matrix.armgcc }}-${{ matrix.cxx }}-${{ github.sha }}
+          key: ccache-arm-${{ matrix.armgcc }}-${{ matrix.cxx }}-${{ github.event_name }}-${{ github.sha }}
           restore-keys: |
-            ccache-arm-${{ matrix.armgcc }}-${{ matrix.cxx }}-
+            ccache-arm-${{ matrix.armgcc }}-${{ matrix.cxx }}-${{ github.event_name }}-
 
       - name: bootstrap
         run: |
           sudo apt-get update
-          sudo apt-get install ccache cmake ninja-build iwyu
+          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build iwyu
 
       - name: ARM GCC bootstrap
-        uses: carlosperate/arm-none-eabi-gcc-action@v1.13.0
+        uses: carlosperate/arm-none-eabi-gcc-action@510830b176bac0a840d261f863842d4bd5b79689 # v1.15.0
         with:
           release: '${{ matrix.armgcc }}'
 
       - name: ARM Cortex-M7 build
         run: |
-          cmake --preset ninja-gcc-cortex-m7 -DCMAKE_CXX_STANDARD=${{ matrix.cxx }}
+          cmake --preset ninja-gcc-cortex-m7 "-DCMAKE_CXX_STANDARD=${CXX_STANDARD}"
           cmake --build --preset ninja-gcc-cortex-m7-debug
           cmake --build --preset ninja-gcc-cortex-m7-release
